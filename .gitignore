@@ -1,0 +1,34 @@
+# --- Business data: never commit ---
+# Real invoices / samples dropped in the project root
+/*.xlsx
+/*.xls
+/*.pdf
+# Generated bills, scans, backups, local data
+/output/
+/data/
+/backups/
+*.zip
+
+# --- Secrets ---
+.env
+.env.*
+!.env.example
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# --- Node ---
+node_modules/
+dist/
+
+# --- OS / editors ---
+Thumbs.db
+.DS_Store
+.vscode/
+.idea/
+~$*.xlsx

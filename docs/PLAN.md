@@ -1,0 +1,106 @@
+# Kanagavel Enterprises — Billing App Plan
+
+Single-user billing and records app for Kanagavel Enterprises (our own single GSTIN) that bills
+many customer companies, each with its own GSTIN (stored per company). Runs on the office Windows PC first; phone access is added later.
+
+## Features
+
+| # | Feature | Details |
+|---|---|---|
+| 1 | Login | One account. Username + password. "Forgot password" emails a one-time reset link (valid 30 min) to the saved recovery email. Lock for 15 min after 5 wrong attempts. |
+| 2 | Dashboard | Unpaid bills, overdue bills, this month's sales and GST. |
+| 3 | Companies & suppliers | Name, address (3 lines + state), the company's own GSTIN, manager's email. |
+| 4 | Sales bills | Edited in an Excel-looking screen. Up to 12 items. App calculates subtotal, GST, total and amount in words. Editable any time; saving rewrites the Excel file. |
+| 5 | Excel output | Exactly the same format as the original sample bill. No PDFs. File name `014-ABC Traders-014.xlsx`. |
+| 6 | Signed copy | Print → hand-sign → scan → upload to the bill → app emails it to the company manager (business Gmail, app password). |
+| 7 | Payments | Mark bill paid. Reminder on the 15th of every month listing unpaid bills from earlier months. |
+| 8 | Purchase bills | Supplier bills with GST, scanned copy attached, amounts owed to suppliers. |
+| 9 | Monthly GST | Shown on the dashboard (no export): for each month, GST collected on sales (CGST/SGST/IGST) − GST paid on purchases = GST payable. |
+| 10 | Search & reports | By bill no / company / date. Sales & purchase registers, outstanding per company. |
+| 11 | Backup | Nightly + "Back up now" to a folder on the second drive. Keep last 30. One-click restore. |
+| 12 | History | Audit log of every change. |
+| 13 | Old bills | Import the last 2 years of Excel bills, with a review screen. |
+| 14 | Company & supplier analysis | Dashboard: top customer companies by billing, share of total, outstanding per company, average days to pay, monthly trend. Per-company page with full history. Filter by year / month / custom dates. Same for suppliers: top suppliers by purchases, amount owed, monthly trend. Charts with Recharts. |
+| 15 | Material suggestions | Materials list in Settings → Materials (owner adds the names later: type them in, or import an Excel/text file with one name per line). While typing a description in the bill editor, matching names appear below ("r" → ratchet, rod); arrow keys + Enter/Tab to pick. |
+
+## Business rules
+
+- **GST**: default 18%, editable per bill. Same state as the business → CGST 9% + SGST 9%;
+  other state → IGST 18%. State comes from the first 2 digits of the GSTIN.
+- **Bill numbers**: one series for all companies, 3 digits (`014`), restarts every April.
+- **Financial year**: April–March. Folder name = start year (Apr 2025–Mar 2026 → `2025`).
+- **Excel**: the app writes final values (no formulas), same as the original bills.
+  Template layout: items rows 22–33, Sub total row 35, tax rows 37–38, Total row 40.
+
+## Folders
+
+```
+D:\KanagavelData\
+  2025\
+    Bills\           <Company>\  014-<Company>-014.xlsx
+    Signed Copies\   <Company>\  014-<Company>-014.pdf
+    Purchase Bills\  <Supplier>\ <supplier bill file>
+E:\KanagavelBackups\   (second drive, one .zip per night)
+```
+
+## Tech stack
+
+| Part | Technology |
+|---|---|
+| Screens | React, TypeScript, Vite, Tailwind CSS (responsive; PWA later for phone) |
+| Server | Python, FastAPI, Pydantic, SQLAlchemy, Alembic |
+| Database | PostgreSQL |
+| Excel | openpyxl, using the master template built from the sample |
+| Email | Business Gmail (SMTP + app password) |
+| Running | Docker Compose on Docker Desktop (Windows) — 2 containers: `app`, `db` |
+| Backup | Local zip (database dump + files) on the second drive |
+
+## Architecture
+
+```
+ Windows PC
+ ┌──────────────────────────────────────────────┐
+ │ Browser → http://localhost:8080              │
+ │ Docker Desktop                               │
+ │  ├─ app : React screens + FastAPI + openpyxl │
+ │  └─ db  : PostgreSQL                         │
+ │ D:\KanagavelData\  (year folders)            │
+ │ E:\KanagavelBackups\                         │
+ └──────────────────────────────────────────────┘
+```
+
+## Deployment (desktop)
+
+1. Install Docker Desktop, enable "Start when you sign in".
+2. Copy the project, fill `.env` (data folder, backup folder, Gmail app password).
+3. Double-click `start.bat` → open `http://localhost:8080` → first-run setup
+   (username, password, recovery email, business details).
+4. Daily: turn on PC → app starts automatically → desktop shortcut.
+5. Updates: `update.bat` (backs up first, then updates).
+6. Laptop → dad's PC: Backup on laptop, Restore on dad's PC.
+
+## Build order
+
+| Step | What | Status |
+|---|---|---|
+| 1 | Excel test: generated bills match the sample exactly | done — confirmed identical |
+| 2 | Docker setup, start.bat, login + forgot password, first-run setup | in progress |
+| 3 | Companies, suppliers, Settings → Materials (empty list, ready to fill) | |
+| 4 | Sales bills + Excel editor + Excel files (first usable version) | |
+| 5 | Payments, reminders, dashboard | |
+| 6 | Signed copy upload + email | |
+| 7 | Purchase bills | |
+| 8 | Monthly GST dashboard, reports, search, company & supplier analysis | |
+| 9 | Backup + restore | |
+| 10 | Install on dad's PC + import old bills | |
+| Later | Phone access: Tailscale (free) or Cloudflare Tunnel + Access with the student domain. PC must be on. | |
+
+## Not included
+
+PDF generation, native mobile app, multiple logins, Google sign-in, transport/loading charges,
+stock/inventory, TDS, e-invoicing, paid hosting.
+
+## Data safety
+
+Real bills, scans, backups and `.env` are never committed (see `.gitignore`). The master
+template contains placeholders only — business details come from Settings.
