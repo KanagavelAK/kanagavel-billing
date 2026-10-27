@@ -1,0 +1,72 @@
+# Kanagavel Billing
+
+Billing and records app for Kanagavel Enterprises. Runs on the office Windows PC in Docker and
+opens in the browser at http://localhost:8765. See [docs/PLAN.md](docs/PLAN.md) for the plan.
+
+## Install on a PC (one time)
+
+1. Install **Docker Desktop** and, in its Settings → General, turn on
+   **"Start Docker Desktop when you sign in"**.
+2. Copy this folder to the PC (for example `D:\KanagavelBilling`).
+3. Double-click **`start.bat`**. On the first run it:
+   - creates the settings file `.env` (with a random database password),
+   - creates the data and backup folders,
+   - builds and starts the app (takes a few minutes the first time),
+   - puts a **Kanagavel Billing** shortcut on the desktop and opens the app.
+4. In the browser, complete the first-time setup: username, password, recovery email and
+   business details.
+
+The data folder and backup folder are set in `.env`
+(`HOST_DATA_DIR`, default `D:/KanagavelData`; `HOST_BACKUP_DIR`, default `D:/KanagavelBackups`).
+If a drive doesn't exist, `start.bat` opens `.env` in Notepad so you can change it.
+
+## Daily use
+
+Double-click the **Kanagavel Billing** desktop shortcut. It starts Docker and the app if
+needed and opens the browser.
+
+| File | What it does |
+|---|---|
+| `start.bat` | Start the app and open it |
+| `stop.bat` | Stop the app (all data is kept) |
+| `update.bat` | Back up the database, then rebuild and restart (after a new version or a `.env` change) |
+| `reset-password.bat` | Choose a new login password on this PC (if forgotten and email isn't set up) |
+
+## Email (Gmail)
+
+For "forgot password" emails (and, later, sending signed bills):
+
+1. In the Google account: Security → 2-Step Verification → **App passwords** → create one.
+2. In `.env`: set `SMTP_USERNAME` (the Gmail address) and `SMTP_PASSWORD` (the app password).
+3. Double-click `update.bat`.
+
+## If something goes wrong
+
+**First start fails with `Network unreachable (os error 101)`**: Docker hides IPv4 addresses
+from containers (it guessed the network has no IPv4, usually because Docker started before the
+internet connection was ready). In Docker Desktop: Settings → Resources → Network → set
+**DNS resolution** to filter **IPv6 (AAAA) records** → Apply & restart. Then run `start.bat`
+again.
+
+**Docker Desktop shows "An unexpected error occurred" (`... .sock: The file cannot be accessed
+by the system`)**: click **Quit** (not "Reset to factory defaults") and restart Windows.
+
+## Development (laptop)
+
+Requirements: Docker Desktop, [uv](https://docs.astral.sh/uv/), Node.js 24.
+
+```bash
+docker compose -f docker-compose.dev.yml up -d   # dev database on localhost:5433
+cd backend
+uv run alembic upgrade head
+uv run uvicorn app.main:app --reload             # API on http://localhost:8000
+uv run pytest                                    # tests (need the dev database)
+```
+
+```bash
+cd frontend
+npm install
+npm run dev                                      # screens on http://localhost:5173
+```
+
+Never commit real bills, scans, backups or `.env` — they are listed in `.gitignore`.

@@ -1,0 +1,40 @@
+# The real app. Started by start.bat; settings come from .env (created on first start).
+name: kanagavel
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: kanagavel
+      POSTGRES_USER: kanagavel
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kanagavel -d kanagavel"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  app:
+    build: .
+    image: kanagavel-billing:latest
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://kanagavel:${POSTGRES_PASSWORD}@db:5432/kanagavel
+      DATA_DIR: /data
+      BACKUP_DIR: /backups
+    ports:
+      # Only this computer can open the app (http://localhost:8765).
+      - "127.0.0.1:${APP_PORT:-8765}:8000"
+    volumes:
+      - ${HOST_DATA_DIR:?Set HOST_DATA_DIR in .env}:/data
+      - ${HOST_BACKUP_DIR:?Set HOST_BACKUP_DIR in .env}:/backups
+
+volumes:
+  pgdata:

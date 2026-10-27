@@ -17,7 +17,7 @@ many customer companies, each with its own GSTIN (stored per company). Runs on t
 | 8 | Purchase bills | Supplier bills with GST, scanned copy attached, amounts owed to suppliers. |
 | 9 | Monthly GST | Shown on the dashboard (no export): for each month, GST collected on sales (CGST/SGST/IGST) − GST paid on purchases = GST payable. |
 | 10 | Search & reports | By bill no / company / date. Sales & purchase registers, outstanding per company. |
-| 11 | Backup | Nightly + "Back up now" to a folder on the second drive. Keep last 30. One-click restore. |
+| 11 | Backup | Nightly + "Back up now" to `D:\KanagavelBackups` (changeable in .env, e.g. a second drive). Keep last 30. One-click restore. |
 | 12 | History | Audit log of every change. |
 | 13 | Old bills | Import the last 2 years of Excel bills, with a review screen. |
 | 14 | Company & supplier analysis | Dashboard: top customer companies by billing, share of total, outstanding per company, average days to pay, monthly trend. Per-company page with full history. Filter by year / month / custom dates. Same for suppliers: top suppliers by purchases, amount owed, monthly trend. Charts with Recharts. |
@@ -40,7 +40,7 @@ D:\KanagavelData\
     Bills\           <Company>\  014-<Company>-014.xlsx
     Signed Copies\   <Company>\  014-<Company>-014.pdf
     Purchase Bills\  <Supplier>\ <supplier bill file>
-E:\KanagavelBackups\   (second drive, one .zip per night)
+D:\KanagavelBackups\   (one .zip per night; can be moved to a second drive in .env)
 ```
 
 ## Tech stack
@@ -53,19 +53,19 @@ E:\KanagavelBackups\   (second drive, one .zip per night)
 | Excel | openpyxl, using the master template built from the sample |
 | Email | Business Gmail (SMTP + app password) |
 | Running | Docker Compose on Docker Desktop (Windows) — 2 containers: `app`, `db` |
-| Backup | Local zip (database dump + files) on the second drive |
+| Backup | Local zip (database dump + files) in D:\KanagavelBackups |
 
 ## Architecture
 
 ```
  Windows PC
  ┌──────────────────────────────────────────────┐
- │ Browser → http://localhost:8080              │
+ │ Browser → http://localhost:8765              │
  │ Docker Desktop                               │
  │  ├─ app : React screens + FastAPI + openpyxl │
  │  └─ db  : PostgreSQL                         │
  │ D:\KanagavelData\  (year folders)            │
- │ E:\KanagavelBackups\                         │
+ │ D:\KanagavelBackups\                         │
  └──────────────────────────────────────────────┘
 ```
 
@@ -73,7 +73,7 @@ E:\KanagavelBackups\   (second drive, one .zip per night)
 
 1. Install Docker Desktop, enable "Start when you sign in".
 2. Copy the project, fill `.env` (data folder, backup folder, Gmail app password).
-3. Double-click `start.bat` → open `http://localhost:8080` → first-run setup
+3. Double-click `start.bat` → open `http://localhost:8765` → first-run setup
    (username, password, recovery email, business details).
 4. Daily: turn on PC → app starts automatically → desktop shortcut.
 5. Updates: `update.bat` (backs up first, then updates).
@@ -84,7 +84,7 @@ E:\KanagavelBackups\   (second drive, one .zip per night)
 | Step | What | Status |
 |---|---|---|
 | 1 | Excel test: generated bills match the sample exactly | done — confirmed identical |
-| 2 | Docker setup, start.bat, login + forgot password, first-run setup | in progress |
+| 2 | Docker setup, start.bat, login + forgot password, first-run setup | done — runs in Docker on http://localhost:8765 |
 | 3 | Companies, suppliers, Settings → Materials (empty list, ready to fill) | |
 | 4 | Sales bills + Excel editor + Excel files (first usable version) | |
 | 5 | Payments, reminders, dashboard | |

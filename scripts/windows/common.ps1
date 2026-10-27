@@ -1,0 +1,146 @@
+# Shared helpers for the .bat scripts in the project folder (Windows PowerShell 5.1).
+
+$ErrorActionPreference = 'Stop'
+$ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+Set-Location $ProjectRoot
+
+function Write-Step([string]$Message) {
+    Write-Host ''
+    Write-Host "==> $Message" -ForegroundColor Cyan
+}
+
+function Stop-WithError([string]$Message) {
+    Write-Host ''
+    Write-Host $Message -ForegroundColor Red
+    exit 1
+}
+
+function New-RandomSecret([int]$Length = 32) {
+    $chars = [char[]]'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'
+    $bytes = New-Object byte[] $Length
+    [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+    return -join ($bytes | ForEach-Object { $chars[$_ % $chars.Length] })
+}
+
+function Write-Utf8NoBom([string]$Path, [string]$Content) {
+    [IO.File]::WriteAllText($Path, $Content, (New-Object Text.UTF8Encoding $false))
+}
+
+function New-EnvFile {
+    $content = Get-Content -Raw (Join-Path $ProjectRoot '.env.example')
+    $content = $content -replace 'POSTGRES_PASSWORD=change-me', ('POSTGRES_PASSWORD=' + (New-RandomSecret))
+    Write-Utf8NoBom (Join-Path $ProjectRoot '.env') $content
+}
+
+function Read-EnvFile {
+    $values = @{}
+    foreach ($line in Get-Content (Join-Path $ProjectRoot '.env')) {
+        if ($line -match '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$') {
+            $values[$Matches[1]] = $Matches[2].Trim()
+        }
+    }
+    return $values
+}
+
+function Ensure-Folder([string]$Name, [string]$Path) {
+    if (-not $Path) { Stop-WithError "$Name is empty in .env. Open .env and set a folder." }
+    $drive = Split-Path -Qualifier $Path -ErrorAction SilentlyContinue
+    if ($drive -and -not (Test-Path "$drive\")) {
+        notepad (Join-Path $ProjectRoot '.env')
+        Stop-WithError "$Name points to drive $drive, which doesn't exist on this computer. Change it in .env (opened in Notepad), save, and run start.bat again."
+    }
+    if (-not (Test-Path $Path)) { New-Item -ItemType Directory -Force -Path $Path | Out-Null }
+}
+
+function Find-DockerDesktop {
+    $candidates = @(
+        (Join-Path $env:ProgramFiles 'Docker\Docker\Docker Desktop.exe'),
+        (Join-Path $env:LOCALAPPDATA 'Programs\DockerDesktop\Docker Desktop.exe')
+    )
+    foreach ($path in $candidates) { if (Test-Path $path) { return $path } }
+    return $null
+}
+
+function Test-DockerRunning {
+    # Redirected stderr from a native command becomes an error record in PowerShell 5.1;
+    # don't let that stop the script.
+    $ErrorActionPreference = 'Continue'
+    docker info *> $null
+    return ($LASTEXITCODE -eq 0)
+}
+
+function Ensure-Docker {
+    if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
+        Stop-WithError 'Docker Desktop is not installed. Install it from https://www.docker.com/products/docker-desktop/ and run this again.'
+    }
+    if (Test-DockerRunning) { return }
+    $exe = Find-DockerDesktop
+    if (-not $exe) { Stop-WithError 'Docker Desktop was not found. Please start it manually and run this again.' }
+    Write-Step 'Starting Docker Desktop (this can take a minute)...'
+    Start-Process $exe
+    for ($i = 0; $i -lt 90; $i++) {
+        Start-Sleep -Seconds 2
+        if (Test-DockerRunning) { return }
+    }
+    Stop-WithError 'Docker Desktop did not start. Open it from the Start menu, wait until it says "Engine running", then try again.'
+}
+
+function Get-AppUrl {
+    $envs = Read-EnvFile
+    $port = if ($envs['APP_PORT']) { $envs['APP_PORT'] } else { '8765' }
+    return "http://localhost:$port"
+}
+
+function Assert-PortFree {
+    # Skip when our app is already running (then it is the one using the port).
+    if (docker compose ps --status running --quiet app) { return }
+    $port = [int]((Get-AppUrl) -replace '^.*:', '')
+    $listener = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+    if (-not $listener) { return }
+    $program = (Get-Process -Id $listener.OwningProcess -ErrorAction SilentlyContinue).ProcessName
+    notepad (Join-Path $ProjectRoot '.env')
+    Stop-WithError "Port $port is already used by another program ($program). In .env (opened in Notepad), change APP_PORT and the number in APP_BASE_URL to another port, for example 8766, save, and run start.bat again."
+}
+
+function Wait-ForApp([int]$Seconds = 180) {
+    $url = "$(Get-AppUrl)/api/health"
+    for ($i = 0; $i -lt $Seconds; $i += 2) {
+        try {
+            $response = Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 3
+            if ($response.StatusCode -eq 200) { return }
+        } catch { }
+        Start-Sleep -Seconds 2
+    }
+    docker compose logs --tail 40 app
+    Stop-WithError 'The app did not start in time. The messages above may show why.'
+}
+
+function Ensure-DesktopShortcut {
+    $desktop = [Environment]::GetFolderPath('Desktop')
+    $link = Join-Path $desktop 'Kanagavel Billing.lnk'
+    if (Test-Path $link) { return }
+    $shell = New-Object -ComObject WScript.Shell
+    $shortcut = $shell.CreateShortcut($link)
+    $shortcut.TargetPath = Join-Path $ProjectRoot 'start.bat'
+    $shortcut.WorkingDirectory = $ProjectRoot
+    $shortcut.WindowStyle = 7  # minimized
+    $shortcut.Description = 'Open Kanagavel Billing'
+    $shortcut.Save()
+    Write-Host "Desktop shortcut created: $link"
+}
+
+function Save-DatabaseDump([string]$Label) {
+    $running = docker compose ps --status running --quiet db
+    if (-not $running) { return }
+    $backupDir = (Read-EnvFile)['HOST_BACKUP_DIR']
+    Ensure-Folder 'HOST_BACKUP_DIR' $backupDir
+    $stamp = Get-Date -Format 'yyyy-MM-dd_HHmmss'
+    $target = Join-Path $backupDir "$Label-$stamp.dump"
+    docker compose exec -T db pg_dump -U kanagavel -d kanagavel -Fc -f /tmp/app.dump
+    if ($LASTEXITCODE -ne 0) { Stop-WithError 'Could not back up the database. Nothing was changed.' }
+    docker compose cp db:/tmp/app.dump $target
+    if ($LASTEXITCODE -ne 0) { Stop-WithError 'Could not save the database backup. Nothing was changed.' }
+    docker compose exec -T db rm -f /tmp/app.dump | Out-Null
+    Write-Host "Database backed up to $target"
+}

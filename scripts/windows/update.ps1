@@ -1,0 +1,22 @@
+# Rebuild and restart the app after copying in a new version or changing .env.
+# Backs up the database first.
+
+. "$PSScriptRoot\common.ps1"
+
+if (-not (Test-Path (Join-Path $ProjectRoot '.env'))) {
+    Stop-WithError 'No .env found. Run start.bat first.'
+}
+
+Ensure-Docker
+
+Write-Step 'Backing up the database before updating'
+Save-DatabaseDump 'before-update'
+
+Write-Step 'Rebuilding and restarting the app...'
+docker compose up -d --build
+if ($LASTEXITCODE -ne 0) { Stop-WithError 'The update failed. The app may still be running the old version.' }
+
+Wait-ForApp
+$url = Get-AppUrl
+Write-Step "Updated. Opening $url"
+Start-Process $url

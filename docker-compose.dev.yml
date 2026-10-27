@@ -1,0 +1,24 @@
+# Development only: a database for running the backend and tests on the laptop.
+#   docker compose -f docker-compose.dev.yml up -d
+# Kept separate from the real app's data (different project name and volume).
+name: kanagavel-dev
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: kanagavel
+      POSTGRES_USER: kanagavel
+      POSTGRES_PASSWORD: kanagavel-dev
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pgdata-dev:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kanagavel -d kanagavel"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata-dev:

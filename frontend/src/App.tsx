@@ -1,0 +1,56 @@
+import type { ReactNode } from "react";
+import { Navigate, Route, Routes, useLocation } from "react-router";
+
+import { AppLayout, PageHeader } from "./components/AppLayout";
+import { Alert, FullPageSpinner } from "./components/ui";
+import { useSetupStatus } from "./features/auth/api";
+import { ForgotPasswordPage } from "./features/auth/ForgotPasswordPage";
+import { LoginPage } from "./features/auth/LoginPage";
+import { RequireAuth } from "./features/auth/RequireAuth";
+import { ResetPasswordPage } from "./features/auth/ResetPasswordPage";
+import { DashboardPage } from "./features/dashboard/DashboardPage";
+import { SettingsPage } from "./features/settings/SettingsPage";
+import { SetupPage } from "./features/setup/SetupPage";
+import { errorMessage } from "./lib/api";
+
+/** Sends everyone to /setup until the first-run setup is done, and away from it after. */
+function SetupGate({ children }: { children: ReactNode }) {
+  const status = useSetupStatus();
+  const { pathname } = useLocation();
+  if (status.isPending) return <FullPageSpinner />;
+  if (status.isError) {
+    return (
+      <div className="mx-auto max-w-md p-6">
+        <Alert tone="error">{errorMessage(status.error)}</Alert>
+      </div>
+    );
+  }
+  const onSetup = pathname === "/setup";
+  if (status.data.setup_required && !onSetup) return <Navigate to="/setup" replace />;
+  if (!status.data.setup_required && onSetup) return <Navigate to="/" replace />;
+  return children;
+}
+
+function NotFound() {
+  return <PageHeader title="Page not found" description="This page doesn't exist yet." />;
+}
+
+export function App() {
+  return (
+    <SetupGate>
+      <Routes>
+        <Route path="/setup" element={<SetupPage />} />
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
+        <Route element={<RequireAuth />}>
+          <Route element={<AppLayout />}>
+            <Route index element={<DashboardPage />} />
+            <Route path="settings" element={<SettingsPage />} />
+            <Route path="*" element={<NotFound />} />
+          </Route>
+        </Route>
+      </Routes>
+    </SetupGate>
+  );
+}
