@@ -1,5 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
+import { NavLink, Outlet } from "react-router";
 import { z } from "zod";
 
 import { PageHeader } from "../../components/AppLayout";
@@ -166,16 +167,54 @@ function EmailStatusSection() {
   );
 }
 
-export function SettingsPage() {
+const TABS = [
+  { to: "/settings", label: "Business" },
+  { to: "/settings/account", label: "Login & password" },
+  { to: "/settings/materials", label: "Materials" },
+  { to: "/settings/email", label: "Email" },
+];
+
+/** Settings page with tabs; each tab is its own route (see App.tsx). */
+export function SettingsLayout() {
   return (
     <>
       <PageHeader title="Settings" />
-      <div className="space-y-6">
-        <BusinessSection />
-        <PasswordSection />
-        <RecoveryEmailSection />
-        <EmailStatusSection />
-      </div>
+      <nav className="mb-6 flex gap-1 overflow-x-auto border-b border-slate-200" aria-label="Settings">
+        {TABS.map((tab) => (
+          <NavLink
+            key={tab.to}
+            to={tab.to}
+            end
+            className={({ isActive }) =>
+              `-mb-px shrink-0 border-b-2 px-3 py-2.5 text-[15px] font-medium ${
+                isActive
+                  ? "border-brand-700 text-brand-800"
+                  : "border-transparent text-slate-600 hover:text-slate-900"
+              }`
+            }
+          >
+            {tab.label}
+          </NavLink>
+        ))}
+      </nav>
+      <Outlet />
     </>
   );
+}
+
+export function BusinessSettings() {
+  return <BusinessSection />;
+}
+
+export function AccountSettings() {
+  return (
+    <div className="space-y-6">
+      <PasswordSection />
+      <RecoveryEmailSection />
+    </div>
+  );
+}
+
+export function EmailSettings() {
+  return <EmailStatusSection />;
 }

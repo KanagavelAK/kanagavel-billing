@@ -3,5 +3,16 @@
 from app.audit.models import AuditEntry
 from app.auth.models import PasswordResetToken, User, UserSession
 from app.business.models import BusinessProfile
+from app.materials.models import Material
+from app.parties.models import Company, Supplier
 
-__all__ = ["AuditEntry", "BusinessProfile", "PasswordResetToken", "User", "UserSession"]
+__all__ = [
+    "AuditEntry",
+    "BusinessProfile",
+    "Company",
+    "Material",
+    "PasswordResetToken",
+    "Supplier",
+    "User",
+    "UserSession",
+]

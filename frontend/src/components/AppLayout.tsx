@@ -25,10 +25,10 @@ type NavItem = { to: string; label: string; icon: LucideIcon; ready: boolean };
 const NAV: NavItem[] = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard, ready: true },
   { to: "/bills", label: "Sales bills", icon: FileText, ready: false },
-  { to: "/companies", label: "Companies", icon: Building2, ready: false },
+  { to: "/companies", label: "Companies", icon: Building2, ready: true },
   { to: "/payments", label: "Payments", icon: Wallet, ready: false },
   { to: "/purchases", label: "Purchase bills", icon: ShoppingCart, ready: false },
-  { to: "/suppliers", label: "Suppliers", icon: Truck, ready: false },
+  { to: "/suppliers", label: "Suppliers", icon: Truck, ready: true },
   { to: "/gst", label: "GST", icon: Landmark, ready: false },
   { to: "/reports", label: "Reports", icon: ChartColumn, ready: false },
   { to: "/settings", label: "Settings", icon: Settings, ready: true },
@@ -148,11 +148,22 @@ export function AppLayout() {
   );
 }
 
-export function PageHeader({ title, description }: { title: string; description?: string }) {
+export function PageHeader({
+  title,
+  description,
+  action,
+}: {
+  title: string;
+  description?: string;
+  action?: React.ReactNode;
+}) {
   return (
-    <div className="mb-6">
-      <h1 className="text-2xl font-semibold text-slate-900">{title}</h1>
-      {description && <p className="mt-1 text-[15px] text-slate-600">{description}</p>}
+    <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+      <div>
+        <h1 className="text-2xl font-semibold text-slate-900">{title}</h1>
+        {description && <p className="mt-1 text-[15px] text-slate-600">{description}</p>}
+      </div>
+      {action}
     </div>
   );
 }

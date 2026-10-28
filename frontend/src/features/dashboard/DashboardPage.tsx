@@ -4,18 +4,28 @@ import { Link } from "react-router";
 import { PageHeader } from "../../components/AppLayout";
 import { Card } from "../../components/ui";
 import { useBusiness } from "../business/api";
+import { useMaterials } from "../materials/api";
+import { useParties } from "../parties/api";
 
 const TILES = ["Unpaid bills", "Overdue bills", "This month's sales", "GST to pay"];
 
-const NEXT_STEPS = [
-  { done: true, text: "Login and business details are set up" },
-  { done: false, text: "Add companies, suppliers and materials" },
-  { done: false, text: "Create sales bills (Excel files in the year folders)" },
-  { done: false, text: "Payments, reminders on the 15th, and these dashboard figures" },
-];
-
 export function DashboardPage() {
   const business = useBusiness();
+  const companies = useParties("companies");
+  const suppliers = useParties("suppliers");
+  const materials = useMaterials();
+
+  const steps = [
+    { done: true, text: "Login and business details are set up" },
+    { done: !!companies.data?.length, text: "Add the companies you bill", to: "/companies" },
+    { done: !!suppliers.data?.length, text: "Add your suppliers", to: "/suppliers" },
+    {
+      done: !!materials.data?.length,
+      text: "Add the material names (for suggestions while typing bills)",
+      to: "/settings/materials",
+    },
+    { done: false, text: "Create sales bills (Excel files in the year folders) — coming next" },
+  ];
 
   return (
     <>
@@ -36,23 +46,22 @@ export function DashboardPage() {
 
       <Card title="Getting started" className="mt-6">
         <ul className="space-y-3">
-          {NEXT_STEPS.map(({ done, text }) => (
+          {steps.map(({ done, text, to }) => (
             <li key={text} className="flex items-start gap-3 text-[15px]">
               <CircleCheck
                 className={`mt-0.5 size-5 shrink-0 ${done ? "text-emerald-600" : "text-slate-300"}`}
                 aria-hidden
               />
-              <span className={done ? "text-slate-900" : "text-slate-600"}>{text}</span>
+              {to && !done ? (
+                <Link to={to} className="font-medium text-brand-700 hover:underline">
+                  {text}
+                </Link>
+              ) : (
+                <span className={done ? "text-slate-900" : "text-slate-600"}>{text}</span>
+              )}
             </li>
           ))}
         </ul>
-        <p className="mt-5 text-sm text-slate-600">
-          Business details can be changed any time in{" "}
-          <Link to="/settings" className="font-medium text-brand-700 hover:underline">
-            Settings
-          </Link>
-          .
-        </p>
       </Card>
     </>
   );

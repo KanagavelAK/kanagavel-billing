@@ -9,7 +9,15 @@ import { LoginPage } from "./features/auth/LoginPage";
 import { RequireAuth } from "./features/auth/RequireAuth";
 import { ResetPasswordPage } from "./features/auth/ResetPasswordPage";
 import { DashboardPage } from "./features/dashboard/DashboardPage";
-import { SettingsPage } from "./features/settings/SettingsPage";
+import { MaterialsSettings } from "./features/materials/MaterialsSettings";
+import { PartyEditPage } from "./features/parties/PartyEditPage";
+import { PartyListPage } from "./features/parties/PartyListPage";
+import {
+  AccountSettings,
+  BusinessSettings,
+  EmailSettings,
+  SettingsLayout,
+} from "./features/settings/SettingsPage";
 import { SetupPage } from "./features/setup/SetupPage";
 import { errorMessage } from "./lib/api";
 
@@ -46,7 +54,16 @@ export function App() {
         <Route element={<RequireAuth />}>
           <Route element={<AppLayout />}>
             <Route index element={<DashboardPage />} />
-            <Route path="settings" element={<SettingsPage />} />
+            <Route path="companies" element={<PartyListPage kind="companies" />} />
+            <Route path="companies/:id" element={<PartyEditPage kind="companies" />} />
+            <Route path="suppliers" element={<PartyListPage kind="suppliers" />} />
+            <Route path="suppliers/:id" element={<PartyEditPage kind="suppliers" />} />
+            <Route path="settings" element={<SettingsLayout />}>
+              <Route index element={<BusinessSettings />} />
+              <Route path="account" element={<AccountSettings />} />
+              <Route path="materials" element={<MaterialsSettings />} />
+              <Route path="email" element={<EmailSettings />} />
+            </Route>
             <Route path="*" element={<NotFound />} />
           </Route>
         </Route>

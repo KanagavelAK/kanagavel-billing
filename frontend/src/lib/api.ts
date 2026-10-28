@@ -43,6 +43,21 @@ export async function api<T>(
   return data as T;
 }
 
+/** Upload one file as multipart form data (field name "file"). */
+export async function apiUpload<T>(path: string, file: File): Promise<T> {
+  const form = new FormData();
+  form.append("file", file);
+  let response: Response;
+  try {
+    response = await fetch(`/api${path}`, { method: "POST", credentials: "same-origin", body: form });
+  } catch {
+    throw new ApiError(0, "Can't reach the app's server. Is it running?");
+  }
+  const data: unknown = await response.json().catch(() => null);
+  if (!response.ok) throw new ApiError(response.status, messageFrom(response.status, data));
+  return data as T;
+}
+
 export function errorMessage(error: unknown): string | undefined {
   if (!error) return undefined;
   return error instanceof Error ? error.message : "Something went wrong. Please try again.";

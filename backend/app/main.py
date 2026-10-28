@@ -6,10 +6,14 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.auth.deps import current_user
 from app.auth.router import router as auth_router
+from app.billing.states import STATES
 from app.business.router import router as business_router
 from app.core.config import get_settings
 from app.core.db import get_db
+from app.materials.router import router as materials_router
+from app.parties.router import companies_router, suppliers_router
 from app.setup.router import router as setup_router
 
 app = FastAPI(
@@ -41,6 +45,14 @@ async def security_headers(request: Request, call_next):
 app.include_router(setup_router)
 app.include_router(auth_router)
 app.include_router(business_router)
+app.include_router(companies_router)
+app.include_router(suppliers_router)
+app.include_router(materials_router)
+
+
+@app.get("/api/states", tags=["states"], dependencies=[Depends(current_user)])
+def list_states() -> list[dict[str, str]]:
+    return [{"code": code, "name": name} for code, name in STATES.items()]
 
 
 @app.get("/api/health", tags=["health"])
