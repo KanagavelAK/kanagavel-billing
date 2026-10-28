@@ -43,6 +43,7 @@ def _set_money(cell: Cell, value: Decimal) -> None:
     cell.value = _number(value)
     if not _is_whole(value) and cell.number_format == "General":
         cell.number_format = "0.00"
+    _shrink_to_fit(cell)  # big totals get smaller text instead of "####"
 
 
 def _shrink_to_fit(cell: Cell) -> None:
@@ -65,8 +66,9 @@ def _set_item_number(cell: Cell, value: Decimal | None, money: bool) -> None:
         _set_money(cell, value)
     else:
         cell.value = _number(value)
-    if not _is_whole(value) or len(str(_number(value))) > 5:
-        _shrink_to_fit(cell)  # narrow column: smaller text rather than hidden digits
+    # The Qty and Rate columns are narrow (about 4 digits at this font size). Shrink to fit
+    # only takes effect when a number doesn't fit; Excel would otherwise show "####".
+    _shrink_to_fit(cell)
 
 
 def _party_values(prefix: str, party: Party) -> dict[str, CellValue]:
@@ -157,6 +159,7 @@ def render_invoice(doc: InvoiceDocument, template: Path = layout.MASTER_TEMPLATE
     ws = wb[layout.SHEET]
     _fill_placeholders(ws, _placeholder_values(doc))
     _write_items(ws, doc.items)
+    _shrink_to_fit(ws[layout.AMOUNT_IN_WORDS_CELL])  # long lakh/crore wording stays in its box
 
     buffer = io.BytesIO()
     wb.save(buffer)

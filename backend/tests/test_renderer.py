@@ -32,6 +32,22 @@ def _style(cell) -> tuple:
     )
 
 
+# Number cells get "shrink to fit" (only visible when a number is too wide).
+_SHRINK_OK = {f"{col}{r}" for r in range(22, 34) for col in "MOP"} | {
+    "P35",
+    "P37",
+    "P38",
+    "P40",
+    "P43",
+    "P47",
+    "A44",
+}
+
+
+def _without_shrink(style: tuple) -> tuple:
+    return tuple(part.replace("shrinkToFit=True", "shrinkToFit=None") for part in style)
+
+
 def assert_same_format(
     actual: Worksheet, expected: Worksheet, skip: set[str] = frozenset()
 ) -> None:
@@ -40,7 +56,10 @@ def assert_same_format(
             if cell.coordinate in skip:
                 continue
             other = actual[cell.coordinate]
-            assert _style(other) == _style(cell), f"style differs at {cell.coordinate}"
+            got = _style(other)
+            if cell.coordinate in _SHRINK_OK:
+                got = _without_shrink(got)
+            assert got == _style(cell), f"style differs at {cell.coordinate}"
     for key, dim in expected.column_dimensions.items():
         assert actual.column_dimensions[key].width == dim.width, f"width of column {key}"
     for r in range(1, 62):
@@ -179,4 +198,18 @@ def test_paise_show_two_decimals_and_narrow_cells_shrink() -> None:
     assert ws["O22"].alignment.shrink_to_fit and ws["M22"].alignment.shrink_to_fit
     assert ws["P37"].number_format == "0.00"  # IGST 63.50, not 63.5
     assert (ws["P23"].value, ws["P23"].number_format) == (100, "General")  # whole: unchanged
-    assert not ws["P23"].alignment.shrink_to_fit
+
+
+def test_five_digit_rate_shrinks_instead_of_hashes() -> None:
+    items = [
+        LineItem(
+            description="Ratchet Pawl",
+            hsn_sac="123",
+            qty=Decimal(1),
+            rate=Decimal(25000),
+            amount=Decimal(25000),
+        )
+    ]
+    ws = _sheet(render_invoice(make_invoice(TN_COMPANY, items)))
+    assert ws["O22"].value == 25000 and ws["O22"].alignment.shrink_to_fit
+    assert ws["O22"].number_format == "General"
