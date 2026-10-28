@@ -4,6 +4,27 @@ $ErrorActionPreference = 'Stop'
 $ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 Set-Location $ProjectRoot
 
+function Disable-QuickEdit {
+    # In a classic console window, a click starts "Select" mode, which pauses the script
+    # until Esc is pressed. Turn that off for this window.
+    try {
+        Add-Type -Namespace KanagavelBilling -Name ConsoleMode -MemberDefinition @'
+[DllImport("kernel32.dll")] public static extern IntPtr GetStdHandle(int handle);
+[DllImport("kernel32.dll")] public static extern bool GetConsoleMode(IntPtr handle, out uint mode);
+[DllImport("kernel32.dll")] public static extern bool SetConsoleMode(IntPtr handle, uint mode);
+'@
+        $stdin = [KanagavelBilling.ConsoleMode]::GetStdHandle(-10)
+        $mode = [uint32]0
+        if ([KanagavelBilling.ConsoleMode]::GetConsoleMode($stdin, [ref]$mode)) {
+            $quickEdit = [uint32]0x40
+            $extendedFlags = [uint32]0x80
+            $newMode = [uint32](($mode -band (-bnot $quickEdit)) -bor $extendedFlags)
+            [void][KanagavelBilling.ConsoleMode]::SetConsoleMode($stdin, $newMode)
+        }
+    } catch { }
+}
+Disable-QuickEdit
+
 function Write-Step([string]$Message) {
     Write-Host ''
     Write-Host "==> $Message" -ForegroundColor Cyan
@@ -85,16 +106,20 @@ function Ensure-Docker {
     Stop-WithError 'Docker Desktop did not start. Open it from the Start menu, wait until it says "Engine running", then try again.'
 }
 
+function Get-AppPort {
+    $port = (Read-EnvFile)['APP_PORT']
+    if ($port) { return [int]$port }
+    return 8765
+}
+
 function Get-AppUrl {
-    $envs = Read-EnvFile
-    $port = if ($envs['APP_PORT']) { $envs['APP_PORT'] } else { '8765' }
-    return "http://localhost:$port"
+    return "http://localhost:$(Get-AppPort)"
 }
 
 function Assert-PortFree {
     # Skip when our app is already running (then it is the one using the port).
     if (docker compose ps --status running --quiet app) { return }
-    $port = [int]((Get-AppUrl) -replace '^.*:', '')
+    $port = Get-AppPort
     $listener = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue |
         Select-Object -First 1
     if (-not $listener) { return }
@@ -103,15 +128,43 @@ function Assert-PortFree {
     Stop-WithError "Port $port is already used by another program ($program). In .env (opened in Notepad), change APP_PORT and the number in APP_BASE_URL to another port, for example 8766, save, and run start.bat again."
 }
 
+function Test-AppResponding {
+    # 127.0.0.1, not localhost: on some PCs "localhost" first tries IPv6 and stalls.
+    try {
+        $url = "http://127.0.0.1:$(Get-AppPort)/api/health"
+        return ((Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 3).StatusCode -eq 200)
+    } catch {
+        return $false
+    }
+}
+
+function Test-AppHealthyInDocker {
+    $id = docker compose ps --quiet app
+    if (-not $id) { return $false }
+    return ((docker inspect --format '{{.State.Health.Status}}' $id) -eq 'healthy')
+}
+
 function Wait-ForApp([int]$Seconds = 180) {
-    $url = "$(Get-AppUrl)/api/health"
-    for ($i = 0; $i -lt $Seconds; $i += 2) {
-        try {
-            $response = Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 3
-            if ($response.StatusCode -eq 200) { return }
-        } catch { }
+    Write-Host -NoNewline 'Waiting for the app to be ready'
+    $reconnected = $false
+    for ($waited = 0; $waited -lt $Seconds; $waited += 2) {
+        if (Test-AppResponding) {
+            Write-Host ' ready.'
+            return
+        }
+        # After the PC sleeps or changes network, Docker Desktop can lose the connection to
+        # the app: healthy inside Docker but unreachable from Windows. Restarting fixes it.
+        if (-not $reconnected -and $waited -ge 10 -and (Test-AppHealthyInDocker)) {
+            Write-Host ''
+            Write-Host 'Reconnecting to the app...'
+            docker compose restart app
+            $reconnected = $true
+            Write-Host -NoNewline 'Waiting for the app to be ready'
+        }
+        Write-Host -NoNewline '.'
         Start-Sleep -Seconds 2
     }
+    Write-Host ''
     docker compose logs --tail 40 app
     Stop-WithError 'The app did not start in time. The messages above may show why.'
 }
@@ -119,15 +172,15 @@ function Wait-ForApp([int]$Seconds = 180) {
 function Ensure-DesktopShortcut {
     $desktop = [Environment]::GetFolderPath('Desktop')
     $link = Join-Path $desktop 'Kanagavel Billing.lnk'
-    if (Test-Path $link) { return }
+    $created = -not (Test-Path $link)
     $shell = New-Object -ComObject WScript.Shell
     $shortcut = $shell.CreateShortcut($link)
     $shortcut.TargetPath = Join-Path $ProjectRoot 'start.bat'
     $shortcut.WorkingDirectory = $ProjectRoot
-    $shortcut.WindowStyle = 7  # minimized
+    $shortcut.WindowStyle = 1  # normal window, so progress and errors are visible
     $shortcut.Description = 'Open Kanagavel Billing'
     $shortcut.Save()
-    Write-Host "Desktop shortcut created: $link"
+    if ($created) { Write-Host "Desktop shortcut created: $link" }
 }
 
 function Save-DatabaseDump([string]$Label) {

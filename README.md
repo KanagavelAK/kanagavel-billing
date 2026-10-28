@@ -48,6 +48,10 @@ internet connection was ready). In Docker Desktop: Settings → Resources → Ne
 **DNS resolution** to filter **IPv6 (AAAA) records** → Apply & restart. Then run `start.bat`
 again.
 
+**The shortcut window seems stuck / the page doesn't open after the PC slept**: Docker Desktop
+sometimes loses the connection to the app after sleep or a network change. `start.bat` detects
+this and reconnects automatically ("Reconnecting to the app..."); just wait for it.
+
 **Docker Desktop shows "An unexpected error occurred" (`... .sock: The file cannot be accessed
 by the system`)**: click **Quit** (not "Reset to factory defaults") and restart Windows.
 
