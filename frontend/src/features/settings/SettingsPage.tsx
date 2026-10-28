@@ -6,6 +6,7 @@ import { z } from "zod";
 import { PageHeader } from "../../components/AppLayout";
 import { Alert, Button, Card, FullPageSpinner, TextField } from "../../components/ui";
 import { errorMessage } from "../../lib/api";
+import { NumberingCard } from "../bills/NumberingCard";
 import { useChangePassword, useMe, useSetupStatus, useUpdateRecoveryEmail } from "../auth/api";
 import { email, passwordPair, passwordsMatch, passwordsMatchError } from "../auth/schemas";
 import { useBusiness, useUpdateBusiness } from "../business/api";
@@ -203,7 +204,12 @@ export function SettingsLayout() {
 }
 
 export function BusinessSettings() {
-  return <BusinessSection />;
+  return (
+    <div className="space-y-6">
+      <BusinessSection />
+      <NumberingCard />
+    </div>
+  );
 }
 
 export function AccountSettings() {

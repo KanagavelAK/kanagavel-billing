@@ -3,17 +3,30 @@ import { Link } from "react-router";
 
 import { PageHeader } from "../../components/AppLayout";
 import { Card } from "../../components/ui";
+import { useBillStats } from "../bills/api";
+import { apiPaise, rupees } from "../bills/calc";
 import { useBusiness } from "../business/api";
 import { useMaterials } from "../materials/api";
 import { useParties } from "../parties/api";
 
-const TILES = ["Unpaid bills", "Overdue bills", "This month's sales", "GST to pay"];
+function Tile({ label, value, note }: { label: string; value?: string; note: string }) {
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+      <p className="text-sm font-medium text-slate-600">{label}</p>
+      <p className={`mt-2 text-2xl font-semibold ${value ? "text-slate-900" : "text-slate-300"}`}>
+        {value ?? "—"}
+      </p>
+      <p className="mt-1 text-xs text-slate-500">{note}</p>
+    </div>
+  );
+}
 
 export function DashboardPage() {
   const business = useBusiness();
   const companies = useParties("companies");
   const suppliers = useParties("suppliers");
   const materials = useMaterials();
+  const stats = useBillStats();
 
   const steps = [
     { done: true, text: "Login and business details are set up" },
@@ -24,7 +37,7 @@ export function DashboardPage() {
       text: "Add the material names (for suggestions while typing bills)",
       to: "/settings/materials",
     },
-    { done: false, text: "Create sales bills (Excel files in the year folders) — coming next" },
+    { done: !!stats.data?.month_count, text: "Create your first sales bill", to: "/bills/new" },
   ];
 
   return (
@@ -35,13 +48,18 @@ export function DashboardPage() {
       />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {TILES.map((label) => (
-          <div key={label} className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-            <p className="text-sm font-medium text-slate-600">{label}</p>
-            <p className="mt-2 text-2xl font-semibold text-slate-300">—</p>
-            <p className="mt-1 text-xs text-slate-500">Shown once bills are added</p>
-          </div>
-        ))}
+        <Tile
+          label="This month's sales"
+          value={stats.data ? `₹${rupees(apiPaise(stats.data.month_total))}` : undefined}
+          note={
+            stats.data
+              ? `${stats.data.month_count} bill${stats.data.month_count === 1 ? "" : "s"} in ${stats.data.month_label}`
+              : "Loading…"
+          }
+        />
+        <Tile label="Unpaid bills" note="Coming with payments (next step)" />
+        <Tile label="Overdue bills" note="Coming with payments (next step)" />
+        <Tile label="GST to pay" note="Coming with the GST step" />
       </div>
 
       <Card title="Getting started" className="mt-6">

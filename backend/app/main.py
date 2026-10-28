@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.auth.deps import current_user
 from app.auth.router import router as auth_router
 from app.billing.states import STATES
+from app.bills.router import router as bills_router
 from app.business.router import router as business_router
 from app.core.config import get_settings
 from app.core.db import get_db
@@ -48,6 +49,7 @@ app.include_router(business_router)
 app.include_router(companies_router)
 app.include_router(suppliers_router)
 app.include_router(materials_router)
+app.include_router(bills_router)
 
 
 @app.get("/api/states", tags=["states"], dependencies=[Depends(current_user)])

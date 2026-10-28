@@ -8,6 +8,9 @@ import { ForgotPasswordPage } from "./features/auth/ForgotPasswordPage";
 import { LoginPage } from "./features/auth/LoginPage";
 import { RequireAuth } from "./features/auth/RequireAuth";
 import { ResetPasswordPage } from "./features/auth/ResetPasswordPage";
+import { BillEditPage } from "./features/bills/BillEditPage";
+import { BillListPage } from "./features/bills/BillListPage";
+import { BillViewPage } from "./features/bills/BillViewPage";
 import { DashboardPage } from "./features/dashboard/DashboardPage";
 import { MaterialsSettings } from "./features/materials/MaterialsSettings";
 import { PartyEditPage } from "./features/parties/PartyEditPage";
@@ -54,6 +57,10 @@ export function App() {
         <Route element={<RequireAuth />}>
           <Route element={<AppLayout />}>
             <Route index element={<DashboardPage />} />
+            <Route path="bills" element={<BillListPage />} />
+            <Route path="bills/new" element={<BillEditPage />} />
+            <Route path="bills/:id" element={<BillViewPage />} />
+            <Route path="bills/:id/edit" element={<BillEditPage />} />
             <Route path="companies" element={<PartyListPage kind="companies" />} />
             <Route path="companies/:id" element={<PartyEditPage kind="companies" />} />
             <Route path="suppliers" element={<PartyListPage kind="suppliers" />} />

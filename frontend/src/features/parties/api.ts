@@ -22,8 +22,8 @@ export type Party = PartyInput & { id: number; state_name: string };
 
 export type IndianState = { code: string; name: string };
 
-export function useParties(kind: PartyKind) {
-  return useQuery({ queryKey: [kind], queryFn: () => api<Party[]>(`/${kind}`) });
+export function useParties(kind: PartyKind, options: { refetchOnWindowFocus?: boolean } = {}) {
+  return useQuery({ queryKey: [kind], queryFn: () => api<Party[]>(`/${kind}`), ...options });
 }
 
 export function useParty(kind: PartyKind, id: number | undefined) {

@@ -106,12 +106,14 @@ def db(engine: Engine) -> Iterator[Session]:
 
 
 @pytest.fixture
-def settings() -> Settings:
+def settings(tmp_path: Path) -> Settings:
     return Settings(
         database_url=TEST_DATABASE_URL,
         app_base_url="http://localhost:8080",
         smtp_username="sender@example.com",
         smtp_password="app-password",
+        data_dir=tmp_path / "data",
+        host_data_dir="D:/KanagavelData",
     )
 
 

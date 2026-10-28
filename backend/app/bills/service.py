@@ -1,0 +1,206 @@
+"""Saving sales bills: totals, bill numbers and the Excel file in the year/company folder."""
+
+import os
+from decimal import ROUND_HALF_UP, Decimal
+from pathlib import Path, PurePosixPath
+
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
+
+from app.billing.amount_words import amount_in_words
+from app.billing.gst import GstBreakdown, compute_gst
+from app.billing.states import state_name
+from app.bills.models import Bill, BillItem, BillNumberSeries
+from app.bills.schemas import BillIn, BillItemIn
+from app.business.models import BusinessProfile
+from app.excel import document as doc
+from app.excel.renderer import render_invoice
+from app.parties.models import Company
+from app.storage.paths import BILLS, bill_filename, safe_name
+
+_PAISE = Decimal("0.01")
+
+
+class BillFileError(Exception):
+    """The Excel file could not be written (e.g. it is open in Excel)."""
+
+
+def line_amount(item: BillItemIn) -> Decimal:
+    """Quantity x rate when both are given, otherwise the amount typed in."""
+    if item.qty is not None and item.rate is not None:
+        return (item.qty * item.rate).quantize(_PAISE, rounding=ROUND_HALF_UP)
+    assert item.amount is not None  # guaranteed by BillItemIn
+    return item.amount.quantize(_PAISE, rounding=ROUND_HALF_UP)
+
+
+def _gst(bill: Bill) -> GstBreakdown:
+    return compute_gst(
+        (item.amount for item in bill.items), intra_state=bill.intra_state, rate=bill.gst_rate
+    )
+
+
+def apply_bill(bill: Bill, body: BillIn, company: Company, business: BusinessProfile) -> None:
+    """Copy the form, the company details and the calculated totals onto ``bill``."""
+    bill.bill_date = body.bill_date
+    bill.company_id = company.id
+    bill.company_name = company.name
+    bill.company_address1 = company.address1
+    bill.company_address2 = company.address2
+    bill.company_address3 = company.address3
+    bill.company_state_code = company.state_code
+    bill.company_gstin = company.gstin
+    bill.gst_rate = body.gst_rate
+    bill.intra_state = business.gstin[:2] == company.state_code
+    bill.items = [
+        BillItem(
+            line_no=i + 1,
+            description=item.description,
+            hsn_sac=item.hsn_sac,
+            qty=item.qty,
+            unit=item.unit,
+            rate=item.rate,
+            amount=line_amount(item),
+        )
+        for i, item in enumerate(body.items)
+    ]
+    gst = _gst(bill)
+    taxes = [line.amount for line in gst.tax_lines]
+    bill.subtotal = gst.subtotal
+    zero = Decimal("0.00")
+    bill.cgst, bill.sgst = (taxes[0], taxes[1]) if bill.intra_state else (zero, zero)
+    bill.igst = zero if bill.intra_state else taxes[0]
+    bill.total = gst.total
+    bill.amount_in_words = amount_in_words(gst.total)
+
+
+def allocate_number(db: Session, fy: int) -> int:
+    """Take the next bill number for ``fy`` (locked until the transaction ends)."""
+    db.execute(
+        insert(BillNumberSeries)
+        .values(fy=fy, next_number=(_max_number(db, fy) or 0) + 1)
+        .on_conflict_do_nothing()
+    )
+    series = db.scalar(select(BillNumberSeries).where(BillNumberSeries.fy == fy).with_for_update())
+    number = series.next_number
+    series.next_number += 1
+    return number
+
+
+def _max_number(db: Session, fy: int) -> int | None:
+    return db.scalar(select(func.max(Bill.number)).where(Bill.fy == fy))
+
+
+def numbering(db: Session, fy: int) -> tuple[int, int | None]:
+    """(next number, last number used) for ``fy``."""
+    last = _max_number(db, fy)
+    series = db.get(BillNumberSeries, fy)
+    return (series.next_number if series else (last or 0) + 1), last
+
+
+def set_next_number(db: Session, fy: int, next_number: int) -> None:
+    last = _max_number(db, fy) or 0
+    if next_number <= last:
+        raise ValueError(f"Bill {last:03d} already exists in this year, so use {last + 1} or more")
+    series = db.get(BillNumberSeries, fy)
+    if series is None:
+        db.add(BillNumberSeries(fy=fy, next_number=next_number))
+    else:
+        series.next_number = next_number
+
+
+def is_latest(db: Session, bill: Bill) -> bool:
+    return bill.number == _max_number(db, bill.fy)
+
+
+def release_number(db: Session, bill: Bill) -> None:
+    """After deleting the latest bill, its number is used again by the next bill."""
+    series = db.get(BillNumberSeries, bill.fy)
+    if series is not None and series.next_number == bill.number + 1:
+        series.next_number = bill.number
+
+
+# --- Excel file -------------------------------------------------------------------------
+
+
+def relative_path_for(fy: int, number_text: str, company_name: str) -> str:
+    """e.g. "2025/Bills/ABC Traders/014-ABC Traders-014.xlsx" (inside the data folder)."""
+    folder = PurePosixPath(str(fy), BILLS, safe_name(company_name))
+    return str(folder / bill_filename(number_text, company_name))
+
+
+def relative_path(bill: Bill) -> str:
+    return relative_path_for(bill.fy, bill.number_text, bill.company_name)
+
+
+def display_path(relative: str, data_dir: Path, host_data_dir: str) -> str:
+    """Where the user finds the file on the PC, e.g. D:\\KanagavelData\\2025\\Bills\\..."""
+    if host_data_dir:
+        return host_data_dir.rstrip("/\\").replace("/", "\\") + "\\" + relative.replace("/", "\\")
+    return str(data_dir / relative)
+
+
+def render_bill(bill: Bill, business: BusinessProfile) -> bytes:
+    party = doc.Party(
+        name=bill.company_name,
+        address_lines=(bill.company_address1, bill.company_address2, bill.company_address3),
+        state=state_name(bill.company_state_code),
+        gstin=bill.company_gstin,
+    )
+    gst = _gst(bill)
+    return render_invoice(
+        doc.InvoiceDocument(
+            invoice_no=bill.number_text,
+            invoice_date=bill.bill_date,
+            business=doc.BusinessProfile(
+                name=business.name,
+                address=business.address,
+                email=business.email,
+                phone=business.phone,
+                gstin=business.gstin,
+            ),
+            bill_to=party,
+            ship_to=party,
+            items=tuple(
+                doc.LineItem(
+                    description=i.description,
+                    amount=i.amount,
+                    hsn_sac=i.hsn_sac,
+                    qty=i.qty,
+                    unit=i.unit,
+                    rate=i.rate,
+                )
+                for i in bill.items
+            ),
+            subtotal=bill.subtotal,
+            tax_lines=gst.tax_lines,
+            total=bill.total,
+            amount_in_words=bill.amount_in_words,
+        )
+    )
+
+
+def write_file(data_dir: Path, relative: str, content: bytes) -> None:
+    target = data_dir / relative
+    temp = target.with_name(target.name + ".saving")
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        temp.write_bytes(content)
+        os.replace(temp, target)
+    except OSError as exc:
+        temp.unlink(missing_ok=True)
+        raise BillFileError(
+            f"Could not save the Excel file {target.name}. If it is open in Excel, "
+            "close it and save again."
+        ) from exc
+
+
+def remove_file(data_dir: Path, relative: str) -> None:
+    """Delete a bill file, and its company folder if that is now empty."""
+    path = data_dir / relative
+    try:
+        path.unlink(missing_ok=True)
+        if path.parent.is_dir() and not any(path.parent.iterdir()):
+            path.parent.rmdir()
+    except OSError:
+        pass  # a leftover file is harmless; the database is the record

@@ -24,7 +24,7 @@ type NavItem = { to: string; label: string; icon: LucideIcon; ready: boolean };
 // Items are switched on as each build step lands (see docs/PLAN.md).
 const NAV: NavItem[] = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard, ready: true },
-  { to: "/bills", label: "Sales bills", icon: FileText, ready: false },
+  { to: "/bills", label: "Sales bills", icon: FileText, ready: true },
   { to: "/companies", label: "Companies", icon: Building2, ready: true },
   { to: "/payments", label: "Payments", icon: Wallet, ready: false },
   { to: "/purchases", label: "Purchase bills", icon: ShoppingCart, ready: false },

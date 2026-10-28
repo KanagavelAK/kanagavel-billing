@@ -16,6 +16,12 @@ class Settings(BaseSettings):
     app_base_url: str = "http://localhost:8765"
     frontend_dist: Path | None = None
 
+    # Bills, scans and other files (year folders). In Docker this is /data, mounted from
+    # HOST_DATA_DIR (e.g. D:/KanagavelData), which is only used to show paths to the user.
+    data_dir: Path = Path(__file__).resolve().parents[3] / "output" / "data"
+    host_data_dir: str = ""
+    timezone: str = "Asia/Kolkata"
+
     cookie_secure: bool = False
     session_days: int = 30
 

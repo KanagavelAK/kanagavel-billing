@@ -2,6 +2,7 @@
 
 import io
 import zipfile
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -9,6 +10,7 @@ from openpyxl import load_workbook
 from openpyxl.worksheet.worksheet import Worksheet
 
 from app.excel import layout
+from app.excel.document import LineItem
 from app.excel.renderer import InvoiceRenderError, render_invoice
 from tests.sample_data import KA_COMPANY, ONE_SERVICE, TN_COMPANY, TWELVE_ITEMS, make_invoice
 
@@ -159,3 +161,22 @@ _INTENDED |= {f"{col}35" for col in "IJKLMNOP"} | {"I38", "J38", "K38"}
 def test_template_matches_original_format(template: Worksheet) -> None:
     original = load_workbook(_ORIGINALS[0])[layout.SHEET]
     assert_same_format(template, original, skip=_INTENDED)
+
+
+def test_paise_show_two_decimals_and_narrow_cells_shrink() -> None:
+    items = [
+        LineItem(
+            description="Rod",
+            qty=Decimal("2.5"),
+            unit="Kg",
+            rate=Decimal("101.11"),
+            amount=Decimal("252.78"),
+        ),
+        LineItem(description="Bolt", amount=Decimal("100")),
+    ]
+    ws = _sheet(render_invoice(make_invoice(KA_COMPANY, items)))
+    assert (ws["O22"].value, ws["O22"].number_format) == (101.11, "0.00")
+    assert ws["O22"].alignment.shrink_to_fit and ws["M22"].alignment.shrink_to_fit
+    assert ws["P37"].number_format == "0.00"  # IGST 63.50, not 63.5
+    assert (ws["P23"].value, ws["P23"].number_format) == (100, "General")  # whole: unchanged
+    assert not ws["P23"].alignment.shrink_to_fit

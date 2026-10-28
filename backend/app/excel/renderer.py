@@ -1,7 +1,9 @@
 """Fill the master invoice template with one bill and return the .xlsx bytes.
 
 Only cell values are written; every style, size, border and print setting comes from
-the template untouched, so generated bills look exactly like the original.
+the template untouched, so generated bills look exactly like the original. The one
+exception is amounts with paise: those get 2 decimals ("63.50"), and item numbers that
+would not fit their narrow column shrink to fit instead of losing digits.
 """
 
 import io
@@ -10,6 +12,8 @@ from decimal import Decimal
 from pathlib import Path
 
 from openpyxl import load_workbook
+from openpyxl.cell import Cell
+from openpyxl.styles import Alignment
 from openpyxl.worksheet.worksheet import Worksheet
 
 from app.excel import layout
@@ -25,9 +29,44 @@ class InvoiceRenderError(ValueError):
     pass
 
 
+def _is_whole(value: Decimal) -> bool:
+    return value == value.to_integral_value()
+
+
 def _number(value: Decimal) -> int | float:
-    """Whole amounts print as 25000 (like the original bills), others as 4500.5."""
-    return int(value) if value == value.to_integral_value() else float(value)
+    """Whole amounts are written as 25000 (like the original bills)."""
+    return int(value) if _is_whole(value) else float(value)
+
+
+def _set_money(cell: Cell, value: Decimal) -> None:
+    """Whole rupees keep the template's look (25000); paise always show 2 decimals."""
+    cell.value = _number(value)
+    if not _is_whole(value) and cell.number_format == "General":
+        cell.number_format = "0.00"
+
+
+def _shrink_to_fit(cell: Cell) -> None:
+    a = cell.alignment
+    cell.alignment = Alignment(
+        horizontal=a.horizontal,
+        vertical=a.vertical,
+        wrap_text=a.wrap_text,
+        indent=a.indent,
+        text_rotation=a.text_rotation,
+        shrink_to_fit=True,
+    )
+
+
+def _set_item_number(cell: Cell, value: Decimal | None, money: bool) -> None:
+    if value is None:
+        cell.value = None
+        return
+    if money:
+        _set_money(cell, value)
+    else:
+        cell.value = _number(value)
+    if not _is_whole(value) or len(str(_number(value))) > 5:
+        _shrink_to_fit(cell)  # narrow column: smaller text rather than hidden digits
 
 
 def _party_values(prefix: str, party: Party) -> dict[str, CellValue]:
@@ -78,7 +117,10 @@ def _fill_placeholders(ws: Worksheet, values: dict[str, CellValue]) -> None:
             whole = _PLACEHOLDER.fullmatch(text)
             if whole:
                 value = values[whole.group(1)]
-                cell.value = _number(value) if isinstance(value, Decimal) else (value or None)
+                if isinstance(value, Decimal):
+                    _set_money(cell, value)
+                else:
+                    cell.value = value or None
             else:
                 cell.value = _PLACEHOLDER.sub(lambda m: str(values[m.group(1)] or ""), text)
 
@@ -97,10 +139,10 @@ def _write_items(ws: Worksheet, items: tuple[LineItem, ...]) -> None:
         ws[f"{cols['sno']}{row}"] = i + 1
         ws[f"{cols['description']}{row}"] = item.description
         ws[f"{cols['hsn_sac']}{row}"] = _hsn_value(item.hsn_sac)
-        ws[f"{cols['qty']}{row}"] = _number(item.qty) if item.qty is not None else None
+        _set_item_number(ws[f"{cols['qty']}{row}"], item.qty, money=False)
         ws[f"{cols['unit']}{row}"] = item.unit or None
-        ws[f"{cols['rate']}{row}"] = _number(item.rate) if item.rate is not None else None
-        ws[f"{cols['amount']}{row}"] = _number(item.amount)
+        _set_item_number(ws[f"{cols['rate']}{row}"], item.rate, money=True)
+        _set_item_number(ws[f"{cols['amount']}{row}"], item.amount, money=True)
 
 
 def render_invoice(doc: InvoiceDocument, template: Path = layout.MASTER_TEMPLATE) -> bytes:
