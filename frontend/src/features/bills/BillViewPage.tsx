@@ -7,6 +7,7 @@ import { Alert, Button, buttonClasses, Card, ConfirmButton, FullPageSpinner } fr
 import { errorMessage } from "../../lib/api";
 import { useBusiness } from "../business/api";
 import { useAddMaterial, useMaterials } from "../materials/api";
+import { BillPayments } from "../payments/BillPayments";
 import { excelUrl, useBill, useCancelBill, useDeleteBill, useRestoreBill, type Bill } from "./api";
 import { BillView } from "./BillSheet";
 
@@ -128,6 +129,8 @@ export function BillViewPage() {
 
       <BillView bill={b} business={business.data!} />
 
+      <BillPayments bill={b} />
+
       <NewMaterials bill={b} />
 
       <Card title={cancelled ? "This bill is cancelled" : "Cancel or delete"} className="mt-6">
@@ -153,6 +156,11 @@ export function BillViewPage() {
                 onConfirm={() => cancel.mutate(b.id)}
               />
             </>
+          )}
+          {!b.can_delete && b.payments.length > 0 && (
+            <p className="pt-2 text-sm text-slate-500">
+              To delete this bill, first remove its payments.
+            </p>
           )}
           {b.can_delete && (
             <>

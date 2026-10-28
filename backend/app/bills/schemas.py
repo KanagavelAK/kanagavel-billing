@@ -62,6 +62,23 @@ class BillSummary(BaseModel):
     company_name: str
     total: Decimal
     status: str
+    paid: Decimal
+    balance: Decimal
+    due_date: date
+    payment_status: str  # paid / part_paid / unpaid
+    due_now: bool  # the 15th after the bill month has come and money is still due
+    overdue_days: int
+
+
+class BillPayment(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    paid_on: date
+    amount: Decimal
+    mode: str
+    reference: str
+    notes: str
 
 
 class BillOut(BillSummary):
@@ -79,6 +96,7 @@ class BillOut(BillSummary):
     igst: Decimal
     amount_in_words: str
     items: list[BillItemOut]
+    payments: list[BillPayment]
     file_location: str
     can_delete: bool
     created_at: datetime

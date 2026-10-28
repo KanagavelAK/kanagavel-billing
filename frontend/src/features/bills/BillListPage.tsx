@@ -5,17 +5,9 @@ import { Link, useLocation, useNavigate } from "react-router";
 import { PageHeader } from "../../components/AppLayout";
 import { Alert, buttonClasses, FullPageSpinner } from "../../components/ui";
 import { errorMessage } from "../../lib/api";
-import { excelUrl, useBills, useBillYears, useNumbering, type BillSummary } from "./api";
+import { PaymentBadge } from "../payments/PaymentBadge";
+import { excelUrl, useBills, useBillYears, useNumbering } from "./api";
 import { apiPaise, displayDate, fyLabel, rupees } from "./calc";
-
-function StatusBadge({ status }: { status: BillSummary["status"] }) {
-  if (status !== "cancelled") return null;
-  return (
-    <span className="ml-2 rounded bg-red-50 px-1.5 py-0.5 text-xs font-semibold text-red-700 uppercase">
-      Cancelled
-    </span>
-  );
-}
 
 export function BillListPage() {
   const navigate = useNavigate();
@@ -120,6 +112,7 @@ export function BillListPage() {
                   <th className="px-4 py-3 font-medium">Date</th>
                   <th className="px-4 py-3 font-medium">Company</th>
                   <th className="px-4 py-3 text-right font-medium">Total (₹)</th>
+                  <th className="px-4 py-3 font-medium">Payment</th>
                   <th className="px-4 py-3 font-medium">
                     <span className="sr-only">Excel</span>
                   </th>
@@ -136,12 +129,14 @@ export function BillListPage() {
                       <Link to={`/bills/${b.id}`} onClick={(e) => e.stopPropagation()} className="hover:underline">
                         {b.number_text}
                       </Link>
-                      <StatusBadge status={b.status} />
                     </td>
                     <td className="px-4 py-3">{displayDate(b.bill_date)}</td>
                     <td className="px-4 py-3">{b.company_name}</td>
                     <td className={`px-4 py-3 text-right tabular-nums ${b.status === "cancelled" ? "line-through" : ""}`}>
                       {rupees(apiPaise(b.total))}
+                    </td>
+                    <td className="px-4 py-3">
+                      <PaymentBadge bill={b} />
                     </td>
                     <td className="px-4 py-2 text-right">
                       <a
@@ -167,13 +162,15 @@ export function BillListPage() {
                   <div className="flex items-baseline justify-between gap-3">
                     <span className="font-semibold text-slate-900">
                       {b.number_text}
-                      <StatusBadge status={b.status} />
                     </span>
                     <span className="font-semibold tabular-nums">₹{rupees(apiPaise(b.total))}</span>
                   </div>
                   <p className="text-sm text-slate-600">
                     {displayDate(b.bill_date)} · {b.company_name}
                   </p>
+                  <div className="mt-1.5">
+                    <PaymentBadge bill={b} />
+                  </div>
                 </Link>
               </li>
             ))}

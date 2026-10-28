@@ -21,6 +21,7 @@ import {
   EmailSettings,
   SettingsLayout,
 } from "./features/settings/SettingsPage";
+import { PaymentsPage } from "./features/payments/PaymentsPage";
 import { SetupPage } from "./features/setup/SetupPage";
 import { errorMessage } from "./lib/api";
 
@@ -61,6 +62,7 @@ export function App() {
             <Route path="bills/new" element={<BillEditPage />} />
             <Route path="bills/:id" element={<BillViewPage />} />
             <Route path="bills/:id/edit" element={<BillEditPage />} />
+            <Route path="payments" element={<PaymentsPage />} />
             <Route path="companies" element={<PartyListPage kind="companies" />} />
             <Route path="companies/:id" element={<PartyEditPage kind="companies" />} />
             <Route path="suppliers" element={<PartyListPage kind="suppliers" />} />

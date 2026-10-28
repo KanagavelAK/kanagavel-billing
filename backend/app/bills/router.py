@@ -1,6 +1,5 @@
-from datetime import datetime
+from datetime import date
 from decimal import Decimal
-from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.responses import FileResponse
@@ -18,6 +17,7 @@ from app.core import clock
 from app.core.config import Settings, get_settings
 from app.core.db import get_db
 from app.parties.models import Company
+from app.payments.service import payment_fields
 from app.storage.paths import fy_start_year
 
 router = APIRouter(prefix="/api/bills", tags=["bills"], dependencies=[Depends(current_user)])
@@ -25,8 +25,8 @@ router = APIRouter(prefix="/api/bills", tags=["bills"], dependencies=[Depends(cu
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
-def _today(settings: Settings) -> datetime:
-    return clock.utcnow().astimezone(ZoneInfo(settings.timezone))
+def local_today(settings: Settings) -> date:
+    return clock.local_today(settings.timezone)
 
 
 def _business(db: Session) -> BusinessProfile:
@@ -58,8 +58,10 @@ def _out(db: Session, bill: Bill, settings: Settings) -> BillOut:
             "file_location": service.display_path(
                 bill.file_path, settings.data_dir, settings.host_data_dir
             ),
-            "can_delete": service.is_latest(db, bill),
+            "can_delete": service.is_latest(db, bill) and not bill.payments,
             "items": bill.items,
+            "payments": bill.payments,
+            **payment_fields(bill, local_today(settings)),
         }
     )
 
@@ -95,13 +97,13 @@ def list_years(
 ) -> list[int]:
     """Financial years that have bills, plus the current one (newest first)."""
     years = set(db.scalars(select(Bill.fy).distinct()))
-    years.add(fy_start_year(_today(settings).date()))
+    years.add(fy_start_year(local_today(settings)))
     return sorted(years, reverse=True)
 
 
 @router.get("/stats")
 def stats(db: Session = Depends(get_db), settings: Settings = Depends(get_settings)) -> BillStats:
-    today = _today(settings).date()
+    today = local_today(settings)
     month_start = today.replace(day=1)
     in_month = (Bill.bill_date >= month_start, Bill.bill_date <= today, Bill.status == ISSUED)
     total, count = db.execute(
@@ -116,7 +118,7 @@ def stats(db: Session = Depends(get_db), settings: Settings = Depends(get_settin
 def get_numbering(
     fy: int | None = None, db: Session = Depends(get_db), settings: Settings = Depends(get_settings)
 ) -> Numbering:
-    fy = fy or fy_start_year(_today(settings).date())
+    fy = fy or fy_start_year(local_today(settings))
     next_number, last = service.numbering(db, fy)
     return Numbering(fy=fy, next_number=next_number, last_used=last)
 
@@ -134,9 +136,20 @@ def set_numbering(body: Numbering, db: Session = Depends(get_db)) -> Numbering:
 
 
 @router.get("")
-def list_bills(fy: int, db: Session = Depends(get_db)) -> list[BillSummary]:
+def list_bills(
+    fy: int, db: Session = Depends(get_db), settings: Settings = Depends(get_settings)
+) -> list[BillSummary]:
+    today = local_today(settings)
     bills = db.scalars(select(Bill).where(Bill.fy == fy).order_by(Bill.number.desc()))
-    return [BillSummary.model_validate(b) for b in bills]
+    return [
+        BillSummary.model_validate(
+            {
+                **{f: getattr(b, f) for f in BillSummary.model_fields if hasattr(b, f)},
+                **payment_fields(b, today),
+            }
+        )
+        for b in bills
+    ]
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -240,6 +253,11 @@ def delete_bill(
             status.HTTP_409_CONFLICT,
             "Only the latest bill of the year can be deleted (so bill numbers have no gaps). "
             "Cancel this bill instead.",
+        )
+    if bill.payments:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "This bill has payments recorded. Remove the payments first, then delete it.",
         )
     service.release_number(db, bill)
     path = bill.file_path

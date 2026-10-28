@@ -22,6 +22,22 @@ export type BillSummary = {
   company_name: string;
   total: string;
   status: "issued" | "cancelled";
+  paid: string;
+  balance: string;
+  due_date: string;
+  payment_status: "paid" | "part_paid" | "unpaid";
+  /** The 15th after the bill month has come and money is still due. */
+  due_now: boolean;
+  overdue_days: number;
+};
+
+export type BillPayment = {
+  id: number;
+  paid_on: string;
+  amount: string;
+  mode: string;
+  reference: string;
+  notes: string;
 };
 
 export type Bill = BillSummary & {
@@ -39,6 +55,7 @@ export type Bill = BillSummary & {
   igst: string;
   amount_in_words: string;
   items: BillItem[];
+  payments: BillPayment[];
   file_location: string;
   can_delete: boolean;
 };

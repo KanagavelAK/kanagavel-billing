@@ -87,7 +87,7 @@ D:\KanagavelBackups\   (one .zip per night; can be moved to a second drive in .e
 | 2 | Docker setup, start.bat, login + forgot password, first-run setup | done — runs in Docker on http://localhost:8765 |
 | 3 | Companies, suppliers, Settings → Materials (empty list, ready to fill) | done |
 | 4 | Sales bills + Excel editor + Excel files (first usable version) | done |
-| 5 | Payments, reminders, dashboard | |
+| 5 | Payments, reminders, dashboard | done |
 | 6 | Signed copy upload + email | |
 | 7 | Purchase bills | |
 | 8 | Monthly GST dashboard, reports, search, company & supplier analysis | |

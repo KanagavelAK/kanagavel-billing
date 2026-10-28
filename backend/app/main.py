@@ -15,6 +15,7 @@ from app.core.config import get_settings
 from app.core.db import get_db
 from app.materials.router import router as materials_router
 from app.parties.router import companies_router, suppliers_router
+from app.payments.router import router as payments_router
 from app.setup.router import router as setup_router
 
 app = FastAPI(
@@ -50,6 +51,7 @@ app.include_router(companies_router)
 app.include_router(suppliers_router)
 app.include_router(materials_router)
 app.include_router(bills_router)
+app.include_router(payments_router)
 
 
 @app.get("/api/states", tags=["states"], dependencies=[Depends(current_user)])

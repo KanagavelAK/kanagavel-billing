@@ -47,6 +47,9 @@ class Bill(Base):
     items: Mapped[list["BillItem"]] = relationship(
         order_by="BillItem.line_no", cascade="all, delete-orphan", lazy="selectin"
     )
+    payments: Mapped[list["Payment"]] = relationship(  # noqa: F821 (app.payments.models)
+        order_by="Payment.paid_on", lazy="selectin", passive_deletes="all"
+    )
 
     @property
     def number_text(self) -> str:

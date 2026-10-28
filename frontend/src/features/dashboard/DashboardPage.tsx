@@ -1,4 +1,4 @@
-import { CircleCheck } from "lucide-react";
+import { BellRing, CircleCheck } from "lucide-react";
 import { Link } from "react-router";
 
 import { PageHeader } from "../../components/AppLayout";
@@ -8,16 +8,74 @@ import { apiPaise, rupees } from "../bills/calc";
 import { useBusiness } from "../business/api";
 import { useMaterials } from "../materials/api";
 import { useParties } from "../parties/api";
+import { usePaymentSummary, type OpenBill } from "../payments/api";
+import { PaymentBadge } from "../payments/PaymentBadge";
 
-function Tile({ label, value, note }: { label: string; value?: string; note: string }) {
-  return (
-    <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+function Tile({
+  label,
+  value,
+  note,
+  to,
+  alert = false,
+}: {
+  label: string;
+  value?: string;
+  note: string;
+  to?: string;
+  alert?: boolean;
+}) {
+  const body = (
+    <>
       <p className="text-sm font-medium text-slate-600">{label}</p>
-      <p className={`mt-2 text-2xl font-semibold ${value ? "text-slate-900" : "text-slate-300"}`}>
+      <p
+        className={`mt-2 text-2xl font-semibold ${
+          !value ? "text-slate-300" : alert ? "text-red-700" : "text-slate-900"
+        }`}
+      >
         {value ?? "—"}
       </p>
       <p className="mt-1 text-xs text-slate-500">{note}</p>
-    </div>
+    </>
+  );
+  const box = `block rounded-xl border bg-white p-5 shadow-sm ${alert ? "border-red-200" : "border-slate-200"}`;
+  return to ? (
+    <Link to={to} className={`${box} hover:border-brand-500`}>
+      {body}
+    </Link>
+  ) : (
+    <div className={box}>{body}</div>
+  );
+}
+
+/** Shown from the 15th: bills from earlier months that are still unpaid. */
+function PaymentReminder({ bills }: { bills: OpenBill[] }) {
+  if (bills.length === 0) return null;
+  return (
+    <section className="mb-6 rounded-xl border border-red-200 bg-red-50 p-5">
+      <h2 className="flex items-center gap-2 text-lg font-semibold text-red-900">
+        <BellRing className="size-5" aria-hidden /> Payment reminder
+      </h2>
+      <p className="mt-1 text-[15px] text-red-900">
+        These bills were due on the 15th and are not fully paid yet:
+      </p>
+      <ul className="mt-3 divide-y divide-red-100 rounded-lg bg-white">
+        {bills.slice(0, 8).map((b) => (
+          <li key={b.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 text-[15px]">
+            <Link to={`/bills/${b.id}`} className="font-semibold text-slate-900 hover:underline">
+              Bill {b.number_text}
+            </Link>
+            <span className="flex-1 text-slate-700">{b.company_name}</span>
+            <span className="font-semibold tabular-nums">₹{rupees(apiPaise(b.balance))}</span>
+            <PaymentBadge
+              bill={{ status: "issued", payment_status: "unpaid", due_now: b.due_now, overdue_days: b.overdue_days }}
+            />
+          </li>
+        ))}
+      </ul>
+      <Link to="/payments" className="mt-3 inline-block text-[15px] font-medium text-red-900 underline">
+        {bills.length > 8 ? `See all ${bills.length} in Payments` : "Go to Payments"}
+      </Link>
+    </section>
   );
 }
 
@@ -27,6 +85,7 @@ export function DashboardPage() {
   const suppliers = useParties("suppliers");
   const materials = useMaterials();
   const stats = useBillStats();
+  const payments = usePaymentSummary();
 
   const steps = [
     { done: true, text: "Login and business details are set up" },
@@ -47,6 +106,8 @@ export function DashboardPage() {
         description={business.data ? business.data.name : "Your business at a glance"}
       />
 
+      <PaymentReminder bills={payments.data?.due_bills ?? []} />
+
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Tile
           label="This month's sales"
@@ -57,8 +118,19 @@ export function DashboardPage() {
               : "Loading…"
           }
         />
-        <Tile label="Unpaid bills" note="Coming with payments (next step)" />
-        <Tile label="Overdue bills" note="Coming with payments (next step)" />
+        <Tile
+          label="Unpaid bills"
+          value={payments.data ? `₹${rupees(apiPaise(payments.data.unpaid_total))}` : undefined}
+          note={payments.data ? `${payments.data.unpaid_count} bill${payments.data.unpaid_count === 1 ? "" : "s"} to collect` : "Loading…"}
+          to="/payments"
+        />
+        <Tile
+          label="Due (past the 15th)"
+          value={payments.data ? `₹${rupees(apiPaise(payments.data.due_total))}` : undefined}
+          note={payments.data ? `${payments.data.due_count} bill${payments.data.due_count === 1 ? "" : "s"}` : "Loading…"}
+          to="/payments"
+          alert={!!payments.data?.due_count}
+        />
         <Tile label="GST to pay" note="Coming with the GST step" />
       </div>
 

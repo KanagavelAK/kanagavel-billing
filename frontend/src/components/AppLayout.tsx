@@ -17,6 +17,7 @@ import { useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router";
 
 import { useLogout, useMe } from "../features/auth/api";
+import { usePaymentSummary } from "../features/payments/api";
 import { BrandMark } from "./ui";
 
 type NavItem = { to: string; label: string; icon: LucideIcon; ready: boolean };
@@ -26,7 +27,7 @@ const NAV: NavItem[] = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard, ready: true },
   { to: "/bills", label: "Sales bills", icon: FileText, ready: true },
   { to: "/companies", label: "Companies", icon: Building2, ready: true },
-  { to: "/payments", label: "Payments", icon: Wallet, ready: false },
+  { to: "/payments", label: "Payments", icon: Wallet, ready: true },
   { to: "/purchases", label: "Purchase bills", icon: ShoppingCart, ready: false },
   { to: "/suppliers", label: "Suppliers", icon: Truck, ready: true },
   { to: "/gst", label: "GST", icon: Landmark, ready: false },
@@ -35,6 +36,8 @@ const NAV: NavItem[] = [
 ];
 
 function NavLinks({ onNavigate }: { onNavigate: () => void }) {
+  // Red count next to Payments: bills past their 15th that are still unpaid.
+  const dueCount = usePaymentSummary().data?.due_count ?? 0;
   return (
     <nav className="flex-1 space-y-0.5 px-3 py-4" aria-label="Main">
       {NAV.map(({ to, label, icon: Icon, ready }) =>
@@ -54,6 +57,14 @@ function NavLinks({ onNavigate }: { onNavigate: () => void }) {
           >
             <Icon className="size-5 shrink-0" aria-hidden />
             {label}
+            {to === "/payments" && dueCount > 0 && (
+              <span
+                className="ml-auto rounded-full bg-red-600 px-2 py-0.5 text-xs font-bold text-white"
+                title={`${dueCount} bill${dueCount === 1 ? "" : "s"} due for payment`}
+              >
+                {dueCount}
+              </span>
+            )}
           </NavLink>
         ) : (
           <span

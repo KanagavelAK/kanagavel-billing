@@ -6,6 +6,7 @@ from app.bills.models import Bill, BillItem, BillNumberSeries
 from app.business.models import BusinessProfile
 from app.materials.models import Material
 from app.parties.models import Company, Supplier
+from app.payments.models import Payment
 
 __all__ = [
     "AuditEntry",
@@ -16,6 +17,7 @@ __all__ = [
     "Company",
     "Material",
     "PasswordResetToken",
+    "Payment",
     "Supplier",
     "User",
     "UserSession",
