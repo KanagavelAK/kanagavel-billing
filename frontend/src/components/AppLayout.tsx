@@ -5,6 +5,7 @@ import {
   Landmark,
   LayoutDashboard,
   LogOut,
+  Mail,
   Menu,
   Settings,
   ShoppingCart,
@@ -17,6 +18,7 @@ import { useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router";
 
 import { useLogout, useMe } from "../features/auth/api";
+import { useEmailSettings } from "../features/mail/api";
 import { usePaymentSummary } from "../features/payments/api";
 import { BrandMark } from "./ui";
 
@@ -32,12 +34,15 @@ const NAV: NavItem[] = [
   { to: "/suppliers", label: "Suppliers", icon: Truck, ready: true },
   { to: "/gst", label: "GST", icon: Landmark, ready: false },
   { to: "/reports", label: "Reports", icon: ChartColumn, ready: false },
+  { to: "/gmail", label: "Gmail", icon: Mail, ready: true },
   { to: "/settings", label: "Settings", icon: Settings, ready: true },
 ];
 
 function NavLinks({ onNavigate }: { onNavigate: () => void }) {
   // Red count next to Payments: bills past their 15th that are still unpaid.
   const dueCount = usePaymentSummary().data?.due_count ?? 0;
+  // "Set up" next to Gmail until an account is connected.
+  const gmailMissing = useEmailSettings().data?.configured === false;
   return (
     <nav className="flex-1 space-y-0.5 px-3 py-4" aria-label="Main">
       {NAV.map(({ to, label, icon: Icon, ready }) =>
@@ -63,6 +68,11 @@ function NavLinks({ onNavigate }: { onNavigate: () => void }) {
                 title={`${dueCount} bill${dueCount === 1 ? "" : "s"} due for payment`}
               >
                 {dueCount}
+              </span>
+            )}
+            {to === "/gmail" && gmailMissing && (
+              <span className="ml-auto rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-amber-800">
+                Set up
               </span>
             )}
           </NavLink>

@@ -34,11 +34,15 @@ needed and opens the browser.
 
 ## Email (Gmail)
 
-For "forgot password" emails (and, later, sending signed bills):
+Signed bills (each to its own company's manager email) and "forgot password" links are sent
+from a normal Gmail account:
 
-1. In the Google account: Security → 2-Step Verification → **App passwords** → create one.
-2. In `.env`: set `SMTP_USERNAME` (the Gmail address) and `SMTP_PASSWORD` (the app password).
-3. Double-click `update.bat`.
+1. In that Google account: turn on **2-Step Verification**, then search **"App passwords"**
+   and create one named `Kanagavel Billing`.
+2. In the app: **Gmail** (left menu) → enter the Gmail address and the 16-letter App
+   Password → **Save Gmail account** → **Send test email**.
+
+(Setting `SMTP_USERNAME` / `SMTP_PASSWORD` in `.env` also works; the Gmail page wins.)
 
 ## If something goes wrong
 

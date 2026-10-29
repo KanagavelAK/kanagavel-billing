@@ -218,7 +218,7 @@ def send_bill_email(
     if config is None:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            "Email is not set up yet. Add the Gmail account in Settings → Email.",
+            "Email is not set up yet. Add the Gmail account on the Gmail page (left menu).",
         )
     if bill.status == CANCELLED:
         raise HTTPException(status.HTTP_409_CONFLICT, "This bill is cancelled")

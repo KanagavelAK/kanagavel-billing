@@ -47,7 +47,27 @@ export function useSendTestEmail() {
   });
 }
 
-export type EmailDraft = { to: string; cc: string; subject: string; body: string };
+export type SentEmail = {
+  id: number;
+  sent_at: string;
+  bill_id: number;
+  bill_number: string;
+  fy: number;
+  company_name: string;
+  to: string;
+  cc: string;
+  attachments: string;
+};
+
+/** Under "bills" so sending a bill email refreshes it. */
+export function useSentEmails() {
+  return useQuery({
+    queryKey: ["bills", "sent-emails"],
+    queryFn: () => api<SentEmail[]>("/sent-emails?limit=100"),
+  });
+}
+
+export type EmailDraft ={ to: string; cc: string; subject: string; body: string };
 
 export function useEmailDraft(billId: number, enabled: boolean) {
   return useQuery({

@@ -15,12 +15,8 @@ import { DashboardPage } from "./features/dashboard/DashboardPage";
 import { MaterialsSettings } from "./features/materials/MaterialsSettings";
 import { PartyEditPage } from "./features/parties/PartyEditPage";
 import { PartyListPage } from "./features/parties/PartyListPage";
-import {
-  AccountSettings,
-  BusinessSettings,
-  EmailSettings,
-  SettingsLayout,
-} from "./features/settings/SettingsPage";
+import { GmailPage } from "./features/mail/GmailPage";
+import { AccountSettings, BusinessSettings, SettingsLayout } from "./features/settings/SettingsPage";
 import { PaymentsPage } from "./features/payments/PaymentsPage";
 import { SetupPage } from "./features/setup/SetupPage";
 import { errorMessage } from "./lib/api";
@@ -67,11 +63,13 @@ export function App() {
             <Route path="companies/:id" element={<PartyEditPage kind="companies" />} />
             <Route path="suppliers" element={<PartyListPage kind="suppliers" />} />
             <Route path="suppliers/:id" element={<PartyEditPage kind="suppliers" />} />
+            <Route path="gmail" element={<GmailPage />} />
             <Route path="settings" element={<SettingsLayout />}>
               <Route index element={<BusinessSettings />} />
               <Route path="account" element={<AccountSettings />} />
               <Route path="materials" element={<MaterialsSettings />} />
-              <Route path="email" element={<EmailSettings />} />
+              {/* Gmail used to be a Settings tab; keep old links working. */}
+              <Route path="email" element={<Navigate to="/gmail" replace />} />
             </Route>
             <Route path="*" element={<NotFound />} />
           </Route>

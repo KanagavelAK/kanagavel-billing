@@ -7,7 +7,6 @@ import { PageHeader } from "../../components/AppLayout";
 import { Alert, Button, Card, FullPageSpinner, TextField } from "../../components/ui";
 import { errorMessage } from "../../lib/api";
 import { NumberingCard } from "../bills/NumberingCard";
-import { EmailSettingsSection } from "../mail/EmailSettingsSection";
 import { useChangePassword, useMe, useUpdateRecoveryEmail } from "../auth/api";
 import { email, passwordPair, passwordsMatch, passwordsMatchError } from "../auth/schemas";
 import { useBusiness, useUpdateBusiness } from "../business/api";
@@ -140,7 +139,6 @@ const TABS = [
   { to: "/settings", label: "Business" },
   { to: "/settings/account", label: "Login & password" },
   { to: "/settings/materials", label: "Materials" },
-  { to: "/settings/email", label: "Email" },
 ];
 
 /** Settings page with tabs; each tab is its own route (see App.tsx). */
@@ -187,8 +185,4 @@ export function AccountSettings() {
       <RecoveryEmailSection />
     </div>
   );
-}
-
-export function EmailSettings() {
-  return <EmailSettingsSection />;
 }

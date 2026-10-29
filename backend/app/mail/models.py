@@ -7,7 +7,7 @@ from app.core.db import Base
 
 
 class EmailSettings(Base):
-    """Gmail account used to send email, entered in Settings → Email (id is always 1).
+    """Gmail account used to send email, entered on the Gmail page (id is always 1).
 
     The App Password can be cancelled any time in the Google account without changing the
     real Gmail password.

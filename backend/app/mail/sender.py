@@ -1,6 +1,6 @@
 """Sending email through a normal Gmail account (SMTP + App Password).
 
-The account comes from Settings → Email (saved in the database). If nothing is saved
+The account comes from the Gmail page (saved in the database). If nothing is saved
 there, the SMTP_* values from the .env file are used.
 """
 
@@ -42,7 +42,7 @@ class MailConfig:
     username: str
     password: str
     from_name: str
-    source: str  # "app" (Settings → Email) or "env" (.env file)
+    source: str  # "app" (Gmail page) or "env" (.env file)
 
 
 class MailError(Exception):
@@ -105,7 +105,9 @@ class SmtpMailer:
     def send(self, email: OutgoingEmail) -> None:
         config = self._config
         if config is None:
-            raise MailError("Email is not set up yet. Add the Gmail account in Settings → Email.")
+            raise MailError(
+                "Email is not set up yet. Add the Gmail account on the Gmail page (left menu)."
+            )
         message = build_message(config, email)
         try:
             with smtplib.SMTP(config.host, config.port, timeout=20) as smtp:

@@ -176,8 +176,8 @@ export function SignedCopyCard({ bill }: { bill: Bill }) {
           ) : !emailSettings.data ? null : !emailReady ? (
             <Alert tone="info">
               Gmail isn't set up yet.{" "}
-              <Link to="/settings/email" className="font-medium underline">
-                Set it up in Settings → Email
+              <Link to="/gmail" className="font-medium underline">
+                Set it up on the Gmail page
               </Link>{" "}
               (one time), then come back here.
             </Alert>

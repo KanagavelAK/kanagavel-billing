@@ -29,7 +29,7 @@ def _upload(client: TestClient, bill_id: int, name: str = "scan.pdf", data: byte
     return client.post(f"/api/bills/{bill_id}/signed-copy", files={"file": (name, data)})
 
 
-# --- Settings → Email ---------------------------------------------------------------
+# --- Gmail page ---------------------------------------------------------------------
 
 
 def test_email_settings_saved_in_the_app(logged_in: TestClient, settings: Settings) -> None:
@@ -184,6 +184,24 @@ def test_send_signed_copy(gmail: TestClient, tn: int, mailer: FakeMailer) -> Non
     ]
 
 
+def test_each_company_gets_its_own_bill(gmail: TestClient, tn: int, mailer: FakeMailer) -> None:
+    ka = _company(gmail, {**KA, "email": "buyer@other.example.com"})
+    for company_id in (tn, ka):
+        bill = _bill(gmail, company_id)
+        _upload(gmail, bill["id"])
+        draft = gmail.get(f"/api/bills/{bill['id']}/email-draft").json()
+        response = gmail.post(f"/api/bills/{bill['id']}/email", json=draft)
+        assert response.status_code == 200, response.text
+    assert [e.to for e in mailer.sent] == ["manager@example.com", "buyer@other.example.com"]
+
+    sent = gmail.get("/api/sent-emails").json()
+    assert [(s["bill_number"], s["to"]) for s in sent] == [
+        ("002", "buyer@other.example.com"),
+        ("001", "manager@example.com"),
+    ]
+    assert sent[0]["company_name"] != sent[1]["company_name"]
+
+
 def test_send_needs_signed_copy_or_excel(gmail: TestClient, tn: int, mailer: FakeMailer) -> None:
     bill = _bill(gmail, tn)
     body = {"to": "manager@example.com", "subject": "Invoice", "body": "Hi"}
@@ -211,7 +229,7 @@ def test_send_without_gmail_setup(logged_in: TestClient, tn: int, settings: Sett
     body = {"to": "manager@example.com", "subject": "Invoice", "body": "Hi"}
     response = logged_in.post(f"/api/bills/{bill['id']}/email", json=body)
     assert response.status_code == 409
-    assert "Settings → Email" in response.json()["detail"]
+    assert "Gmail page" in response.json()["detail"]
 
 
 def test_smtp_errors_become_plain_messages(monkeypatch) -> None:
