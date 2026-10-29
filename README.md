@@ -52,6 +52,11 @@ again.
 sometimes loses the connection to the app after sleep or a network change. `start.bat` detects
 this and reconnects automatically ("Reconnecting to the app..."); just wait for it.
 
+**`update.bat` / first `start.bat` fails at `npm ci` or `uv sync` with `ECONNREFUSED` or
+"connection refused"**: the network blocks Docker's downloads even though the browser works
+(college/office Wi-Fi often does). Connect to home Wi-Fi or a phone hotspot and run it again.
+Your data is safe; the app keeps running the old version until the update succeeds.
+
 **Docker Desktop shows "An unexpected error occurred" (`... .sock: The file cannot be accessed
 by the system`)**: click **Quit** (not "Reset to factory defaults") and restart Windows.
 

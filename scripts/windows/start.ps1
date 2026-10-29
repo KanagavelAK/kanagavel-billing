@@ -16,7 +16,7 @@ Assert-PortFree
 
 Write-Step 'Starting the app (the very first start builds it and takes a few minutes)...'
 docker compose up -d
-if ($LASTEXITCODE -ne 0) { Stop-WithError 'The app could not be started. See the messages above.' }
+if ($LASTEXITCODE -ne 0) { Stop-WithError ('The app could not be started. ' + $DownloadHint) }
 
 Wait-ForApp
 Ensure-DesktopShortcut

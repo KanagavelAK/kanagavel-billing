@@ -25,6 +25,8 @@ function Disable-QuickEdit {
 }
 Disable-QuickEdit
 
+$DownloadHint = 'If the messages above mention ECONNREFUSED, ''connection refused'' or ''Network unreachable'', Docker could not download what it needs: connect to a different network (home Wi-Fi or a phone hotspot; college/office networks often block Docker), or restart Docker Desktop, then run this again.'
+
 function Write-Step([string]$Message) {
     Write-Host ''
     Write-Host "==> $Message" -ForegroundColor Cyan

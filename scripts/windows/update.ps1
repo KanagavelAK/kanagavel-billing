@@ -14,7 +14,7 @@ Save-DatabaseDump 'before-update'
 
 Write-Step 'Rebuilding and restarting the app...'
 docker compose up -d --build
-if ($LASTEXITCODE -ne 0) { Stop-WithError 'The update failed. The app may still be running the old version.' }
+if ($LASTEXITCODE -ne 0) { Stop-WithError ('The update failed; the app is still running the old version. ' + $DownloadHint) }
 
 Wait-ForApp
 $url = Get-AppUrl
