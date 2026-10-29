@@ -12,7 +12,7 @@ many customer companies, each with its own GSTIN (stored per company). Runs on t
 | 3 | Companies & suppliers | Name, address (3 lines + state), the company's own GSTIN, manager's email. |
 | 4 | Sales bills | Edited in an Excel-looking screen. Up to 12 items. App calculates subtotal, GST, total and amount in words. Editable any time; saving rewrites the Excel file. |
 | 5 | Excel output | Exactly the same format as the original sample bill. No PDFs. File name `014-ABC Traders-014.xlsx`. |
-| 6 | Signed copy | Print → hand-sign → scan → upload to the bill → app emails it to the company manager (business Gmail, app password). |
+| 6 | Signed copy | Print → hand-sign → scan → upload to the bill → app emails it to the company manager (your normal Gmail account, App Password). |
 | 7 | Payments | Mark bill paid. Reminder on the 15th of every month listing unpaid bills from earlier months. |
 | 8 | Purchase bills | Supplier bills with GST, scanned copy attached, amounts owed to suppliers. |
 | 9 | Monthly GST | Shown on the dashboard (no export): for each month, GST collected on sales (CGST/SGST/IGST) − GST paid on purchases = GST payable. |
@@ -51,7 +51,7 @@ D:\KanagavelBackups\   (one .zip per night; can be moved to a second drive in .e
 | Server | Python, FastAPI, Pydantic, SQLAlchemy, Alembic |
 | Database | PostgreSQL |
 | Excel | openpyxl, using the master template built from the sample |
-| Email | Business Gmail (SMTP + app password) |
+| Email | Normal personal Gmail account (SMTP + App Password) |
 | Running | Docker Compose on Docker Desktop (Windows) — 2 containers: `app`, `db` |
 | Backup | Local zip (database dump + files) in D:\KanagavelBackups |
 

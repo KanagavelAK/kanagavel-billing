@@ -1,4 +1,4 @@
-"""Sending email through the business Gmail account (SMTP + App Password).
+"""Sending email through a normal Gmail account (SMTP + App Password).
 
 The account comes from Settings → Email (saved in the database). If nothing is saved
 there, the SMTP_* values from the .env file are used.

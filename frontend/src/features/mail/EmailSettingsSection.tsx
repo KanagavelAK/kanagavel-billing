@@ -28,7 +28,7 @@ function HowToGetAppPassword() {
           >
             myaccount.google.com/security <ExternalLink className="size-3.5" />
           </a>{" "}
-          and sign in with the business Gmail.
+          and sign in with the Gmail account you send emails from (a normal Gmail is fine).
         </li>
         <li>
           Turn on <strong>2-Step Verification</strong> if it isn't on yet (Google needs it for App
@@ -76,6 +76,7 @@ function GmailForm({ current }: { current: EmailSettings }) {
       <div className="grid gap-4 sm:grid-cols-2">
         <TextField
           label="Gmail address"
+          hint="Your normal Gmail account. Emails to companies are sent from this address."
           type="email"
           autoComplete="off"
           placeholder="name@gmail.com"
