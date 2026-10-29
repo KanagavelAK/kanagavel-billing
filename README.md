@@ -52,10 +52,19 @@ again.
 sometimes loses the connection to the app after sleep or a network change. `start.bat` detects
 this and reconnects automatically ("Reconnecting to the app..."); just wait for it.
 
-**`update.bat` / first `start.bat` fails at `npm ci` or `uv sync` with `ECONNREFUSED` or
+**`update.bat` / first `start.bat` fails at `npm ci` or `pip install` with `ECONNREFUSED` or
 "connection refused"**: the network blocks Docker's downloads even though the browser works
 (college/office Wi-Fi often does). Connect to home Wi-Fi or a phone hotspot and run it again.
 Your data is safe; the app keeps running the old version until the update succeeds.
+
+### Building without internet
+
+On the development laptop (Node.js and uv installed), `update.bat` first builds the screens
+on Windows (`frontend/dist`) and keeps the Python packages in `vendor/wheels` (Linux
+versions, checked against `backend/uv.lock`). The Docker build then needs no internet, as
+long as the base images (`python:3.13-slim`, `node:24-alpine`, `postgres:17-alpine`) were
+downloaded once. On a PC without Node.js/uv (e.g. the office PC), Docker downloads
+everything itself, so the first install there needs a normal internet connection.
 
 **Docker Desktop shows "An unexpected error occurred" (`... .sock: The file cannot be accessed
 by the system`)**: click **Quit** (not "Reset to factory defaults") and restart Windows.

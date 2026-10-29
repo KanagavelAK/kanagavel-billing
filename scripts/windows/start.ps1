@@ -14,6 +14,8 @@ Ensure-Folder 'HOST_BACKUP_DIR' $envs['HOST_BACKUP_DIR']
 Ensure-Docker
 Assert-PortFree
 
+if (-not (Test-AppImage)) { Update-BuildInputs }  # first start: the image gets built
+
 Write-Step 'Starting the app (the very first start builds it and takes a few minutes)...'
 docker compose up -d
 if ($LASTEXITCODE -ne 0) { Stop-WithError ('The app could not be started. ' + $DownloadHint) }

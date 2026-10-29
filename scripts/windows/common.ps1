@@ -185,6 +185,43 @@ function Ensure-DesktopShortcut {
     if ($created) { Write-Host "Desktop shortcut created: $link" }
 }
 
+function Test-AppImage {
+    $ErrorActionPreference = 'Continue'  # see Test-DockerRunning
+    docker image inspect kanagavel-billing:latest *> $null
+    return ($LASTEXITCODE -eq 0)
+}
+
+function Update-BuildInputs {
+    # Prepares what the Docker build needs so it works without internet (see Dockerfile).
+    # Skipped on PCs without Node.js / uv; Docker then downloads everything itself.
+    $ErrorActionPreference = 'Continue'  # npm/uv print progress on stderr
+    $frontend = Join-Path $ProjectRoot 'frontend'
+    if ((Get-Command npm -ErrorAction SilentlyContinue) -and (Test-Path (Join-Path $frontend 'node_modules'))) {
+        Write-Step 'Building the screens on this PC...'
+        Push-Location $frontend
+        npm run build
+        $built = ($LASTEXITCODE -eq 0)
+        Pop-Location
+        if (-not $built) { Stop-WithError 'Building the screens failed. See the messages above.' }
+    }
+    if (Get-Command uv -ErrorAction SilentlyContinue) {
+        $backend = Join-Path $ProjectRoot 'backend'
+        Push-Location $backend
+        uv export --frozen --no-dev --no-emit-project --format requirements-txt -o requirements.txt -q
+        $requirements = (Get-FileHash 'requirements.txt' -Algorithm SHA256).Hash.ToLower()
+        $shaFile = Join-Path $ProjectRoot 'vendor\requirements.sha256'
+        $saved = if (Test-Path $shaFile) { (Get-Content $shaFile -Raw).Trim() } else { '' }
+        if ($requirements -ne $saved) {
+            Write-Step 'Saving the Python packages on this PC (for building without internet)...'
+            uv run --with pip python scripts/vendor_wheels.py
+            if ($LASTEXITCODE -ne 0) {
+                Write-Host 'Could not download them now; the Docker build will try instead.' -ForegroundColor Yellow
+            }
+        }
+        Pop-Location
+    }
+}
+
 function Save-DatabaseDump([string]$Label) {
     $running = docker compose ps --status running --quiet db
     if (-not $running) { return }

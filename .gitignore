@@ -9,6 +9,10 @@
 /backups/
 *.zip
 
+# Downloaded build inputs (scripts/vendor_wheels.py); recreated any time
+/vendor/*
+!/vendor/README.md
+
 # --- Secrets ---
 .env
 .env.*

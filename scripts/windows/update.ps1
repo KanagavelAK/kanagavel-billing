@@ -12,6 +12,8 @@ Ensure-Docker
 Write-Step 'Backing up the database before updating'
 Save-DatabaseDump 'before-update'
 
+Update-BuildInputs
+
 Write-Step 'Rebuilding and restarting the app...'
 docker compose up -d --build
 if ($LASTEXITCODE -ne 0) { Stop-WithError ('The update failed; the app is still running the old version. ' + $DownloadHint) }

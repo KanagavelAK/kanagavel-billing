@@ -1,28 +1,40 @@
 # syntax=docker/dockerfile:1
+#
+# Builds without internet when the inputs were prepared on this PC (update.bat does it):
+#   - frontend/dist        screens built on Windows from frontend/node_modules
+#   - vendor/wheels        Python packages from scripts/vendor_wheels.py (checked by hash)
+# Missing or out-of-date inputs are downloaded instead (needs internet).
 
-# --- 1. Build the React screens ---
+# --- 1. The React screens ---
 FROM node:24-alpine AS frontend
 WORKDIR /src
-COPY frontend/package.json frontend/package-lock.json ./
-RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
-RUN npm run build
+RUN if [ -f dist/index.html ]; then \
+      echo "Using the screens built on this PC (frontend/dist)"; \
+    else \
+      npm ci --no-audit --no-fund && npm run build; \
+    fi
 
 # --- 2. Python app that serves the API and the built screens ---
 FROM python:3.13-slim AS app
-COPY --from=ghcr.io/astral-sh/uv:0.12.5 /uv /usr/local/bin/uv
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    UV_COMPILE_BYTECODE=1 \
-    UV_LINK_MODE=copy \
-    UV_PYTHON_DOWNLOADS=never \
-    PATH="/app/.venv/bin:$PATH" \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
     FRONTEND_DIST=/app/frontend_dist \
     TZ=Asia/Kolkata
 
 WORKDIR /app
-COPY backend/pyproject.toml backend/uv.lock ./
-RUN uv sync --frozen --no-dev --no-install-project
+COPY backend/requirements.txt ./requirements.txt
+RUN --mount=type=bind,source=vendor,target=/vendor \
+    if [ -f /vendor/requirements.sha256 ] \
+       && [ "$(tr -d ' \r\n' < /vendor/requirements.sha256)" = "$(sha256sum requirements.txt | cut -d' ' -f1)" ]; then \
+      echo "Installing Python packages from vendor/wheels (no internet needed)"; \
+      pip install --no-cache-dir --no-index --find-links=/vendor/wheels \
+        --require-hashes -r /vendor/requirements-linux.txt; \
+    else \
+      echo "vendor/wheels missing or out of date: downloading from PyPI"; \
+      pip install --no-cache-dir --require-hashes -r requirements.txt; \
+    fi
 COPY backend/ ./
 COPY --from=frontend /src/dist ./frontend_dist
 
