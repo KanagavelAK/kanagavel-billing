@@ -19,7 +19,7 @@ many customer companies, each with its own GSTIN (stored per company). Runs on t
 | 10 | Search & reports | By bill no / company / date. Sales & purchase registers, outstanding per company. |
 | 11 | Backup | Nightly + "Back up now" to `D:\KanagavelBackups` (changeable in .env, e.g. a second drive). Keep last 30. One-click restore. |
 | 12 | History | Audit log of every change. |
-| 13 | Old bills | Import the last 2 years of Excel bills, with a review screen. |
+| 13 | Old bills | Import old Excel bills: pick a year folder (all companies' files mixed, sorted by bill number), the app reads each bill by its labels, creates missing companies, shows a review screen, keeps original numbers/dates, sets the next bill number. |
 | 14 | Company & supplier analysis | Dashboard: top customer companies by billing, share of total, outstanding per company, average days to pay, monthly trend. Per-company page with full history. Filter by year / month / custom dates. Same for suppliers: top suppliers by purchases, amount owed, monthly trend. Charts with Recharts. |
 | 15 | Material suggestions | Materials list in Settings → Materials (owner adds the names later: type them in, or import an Excel/text file with one name per line). While typing a description in the bill editor, matching names appear below ("r" → ratchet, rod); arrow keys + Enter/Tab to pick. |
 
@@ -88,11 +88,12 @@ D:\KanagavelBackups\   (one .zip per night; can be moved to a second drive in .e
 | 3 | Companies, suppliers, Settings → Materials (empty list, ready to fill) | done |
 | 4 | Sales bills + Excel editor + Excel files (first usable version) | done |
 | 5 | Payments, reminders, dashboard | done |
-| 6 | Signed copy upload + email | |
-| 7 | Purchase bills | |
-| 8 | Monthly GST dashboard, reports, search, company & supplier analysis | |
-| 9 | Backup + restore | |
-| 10 | Install on dad's PC + import old bills | |
+| 6 | Signed copy upload + email (Gmail set up in Settings → Email) | done |
+| 7 | Import old Excel bills (pick a whole year folder; companies created automatically; review screen) — needs 10–15 sample files | |
+| 8 | Purchase bills | |
+| 9 | Monthly GST dashboard, reports, search, company & supplier analysis | |
+| 10 | Backup + restore | |
+| 11 | Install on dad's PC (fresh install; laptop is only for building/testing) + import his old bills | |
 | Later | Phone access: Tailscale (free) or Cloudflare Tunnel + Access with the student domain. PC must be on. | |
 
 ## Not included

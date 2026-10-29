@@ -7,7 +7,8 @@ import { PageHeader } from "../../components/AppLayout";
 import { Alert, Button, Card, FullPageSpinner, TextField } from "../../components/ui";
 import { errorMessage } from "../../lib/api";
 import { NumberingCard } from "../bills/NumberingCard";
-import { useChangePassword, useMe, useSetupStatus, useUpdateRecoveryEmail } from "../auth/api";
+import { EmailSettingsSection } from "../mail/EmailSettingsSection";
+import { useChangePassword, useMe, useUpdateRecoveryEmail } from "../auth/api";
 import { email, passwordPair, passwordsMatch, passwordsMatchError } from "../auth/schemas";
 import { useBusiness, useUpdateBusiness } from "../business/api";
 import { BusinessForm } from "../business/BusinessForm";
@@ -135,39 +136,6 @@ function RecoveryEmailSection() {
   );
 }
 
-function EmailStatusSection() {
-  const status = useSetupStatus();
-  const configured = status.data?.email_configured;
-  return (
-    <Card title="Sending email (Gmail)">
-      {configured ? (
-        <Alert tone="success">
-          Gmail is connected. Password reset links (and later, signed bills) are sent from it.
-        </Alert>
-      ) : (
-        <div className="space-y-3 text-[15px] text-slate-700">
-          <Alert tone="info">Gmail is not connected yet, so emails can't be sent.</Alert>
-          <ol className="list-decimal space-y-1 pl-5">
-            <li>
-              In the Google account, turn on 2-Step Verification and create an{" "}
-              <strong>App Password</strong>.
-            </li>
-            <li>
-              Open the <strong>.env</strong> file in the app folder and fill in{" "}
-              <code className="rounded bg-slate-100 px-1">SMTP_USERNAME</code> (the Gmail address)
-              and <code className="rounded bg-slate-100 px-1">SMTP_PASSWORD</code> (the app
-              password).
-            </li>
-            <li>
-              Double-click <strong>update.bat</strong> to restart the app with the new settings.
-            </li>
-          </ol>
-        </div>
-      )}
-    </Card>
-  );
-}
-
 const TABS = [
   { to: "/settings", label: "Business" },
   { to: "/settings/account", label: "Login & password" },
@@ -222,5 +190,5 @@ export function AccountSettings() {
 }
 
 export function EmailSettings() {
-  return <EmailStatusSection />;
+  return <EmailSettingsSection />;
 }

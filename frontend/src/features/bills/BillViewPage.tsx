@@ -10,6 +10,7 @@ import { useAddMaterial, useMaterials } from "../materials/api";
 import { BillPayments } from "../payments/BillPayments";
 import { excelUrl, useBill, useCancelBill, useDeleteBill, useRestoreBill, type Bill } from "./api";
 import { BillView } from "./BillSheet";
+import { SignedCopyCard } from "./SignedCopyCard";
 
 const key = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
 
@@ -130,6 +131,8 @@ export function BillViewPage() {
       <BillView bill={b} business={business.data!} />
 
       <BillPayments bill={b} />
+
+      <SignedCopyCard bill={b} />
 
       <NewMaterials bill={b} />
 

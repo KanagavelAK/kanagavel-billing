@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { api } from "../../lib/api";
+import { api, apiUpload } from "../../lib/api";
 
 export type BillItem = {
   line_no: number;
@@ -40,6 +40,15 @@ export type BillPayment = {
   notes: string;
 };
 
+export type BillEmail = {
+  id: number;
+  sent_at: string;
+  to: string;
+  cc: string;
+  subject: string;
+  attachments: string;
+};
+
 export type Bill = BillSummary & {
   company_address1: string;
   company_address2: string;
@@ -56,7 +65,11 @@ export type Bill = BillSummary & {
   amount_in_words: string;
   items: BillItem[];
   payments: BillPayment[];
+  emails: BillEmail[];
   file_location: string;
+  signed_copy_name: string;
+  signed_copy_location: string;
+  signed_copy_uploaded_at: string | null;
   can_delete: boolean;
 };
 
@@ -78,6 +91,7 @@ export type Numbering = { fy: number; next_number: number; last_used: number | n
 export type BillStats = { month_label: string; month_total: string; month_count: number };
 
 export const excelUrl = (id: number) => `/api/bills/${id}/excel`;
+export const signedCopyUrl = (id: number) => `/api/bills/${id}/signed-copy`;
 
 export function useBillYears() {
   return useQuery({ queryKey: ["bills", "years"], queryFn: () => api<number[]>("/bills/years") });
@@ -144,5 +158,30 @@ export function useDeleteBill() {
 export function useSetNumbering() {
   return useBillMutation((body: { fy: number; next_number: number }) =>
     api<Numbering>("/bills/numbering", { method: "PUT", body }),
+  );
+}
+
+export function useUploadSignedCopy() {
+  return useBillMutation(({ id, file }: { id: number; file: File }) =>
+    apiUpload<{ signed_copy_path: string }>(`/bills/${id}/signed-copy`, file),
+  );
+}
+
+export function useRemoveSignedCopy() {
+  return useBillMutation((id: number) => api<null>(`/bills/${id}/signed-copy`, { method: "DELETE" }));
+}
+
+export type SendBillEmail = {
+  to: string;
+  cc: string;
+  subject: string;
+  body: string;
+  attach_signed_copy: boolean;
+  attach_excel: boolean;
+};
+
+export function useSendBillEmail() {
+  return useBillMutation(({ id, ...body }: SendBillEmail & { id: number }) =>
+    api<BillEmail>(`/bills/${id}/email`, { method: "POST", body }),
   );
 }

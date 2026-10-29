@@ -17,7 +17,7 @@ from app.business.models import BusinessProfile
 from app.excel import document as doc
 from app.excel.renderer import render_invoice
 from app.parties.models import Company
-from app.storage.paths import BILLS, bill_filename, safe_name
+from app.storage.paths import BILLS, SIGNED_COPIES, bill_filename, safe_name
 
 _PAISE = Decimal("0.01")
 
@@ -131,6 +131,31 @@ def relative_path_for(fy: int, number_text: str, company_name: str) -> str:
 
 def relative_path(bill: Bill) -> str:
     return relative_path_for(bill.fy, bill.number_text, bill.company_name)
+
+
+def signed_copy_path(bill: Bill, extension: str) -> str:
+    """e.g. "2025/Signed Copies/ABC Traders/014-ABC Traders-014.pdf"."""
+    folder = PurePosixPath(str(bill.fy), SIGNED_COPIES, safe_name(bill.company_name))
+    name = bill_filename(bill.number_text, bill.company_name).removesuffix(".xlsx") + extension
+    return str(folder / name)
+
+
+def move_file(data_dir: Path, old: str, new: str) -> None:
+    """Move a stored file (e.g. when a bill's company changes); missing files are ignored."""
+    if old == new:
+        return
+    source = data_dir / old
+    if not source.is_file():
+        return
+    target = data_dir / new
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(source, target)
+    except OSError as exc:
+        raise BillFileError(
+            f"Could not move {source.name}. If it is open, close it and try again."
+        ) from exc
+    remove_file(data_dir, old)  # tidies the empty folder
 
 
 def display_path(relative: str, data_dir: Path, host_data_dir: str) -> str:

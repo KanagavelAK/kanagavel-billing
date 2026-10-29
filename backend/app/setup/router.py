@@ -16,6 +16,7 @@ from app.business.schemas import BusinessProfileIn
 from app.core import clock
 from app.core.config import Settings, get_settings
 from app.core.db import get_db
+from app.mail.sender import MailConfig, get_mail_config
 
 router = APIRouter(prefix="/api/setup", tags=["setup"])
 
@@ -34,11 +35,10 @@ class SetupRequest(BaseModel):
 
 @router.get("/status")
 def setup_status(
-    db: Session = Depends(get_db), settings: Settings = Depends(get_settings)
+    db: Session = Depends(get_db), config: MailConfig | None = Depends(get_mail_config)
 ) -> SetupStatus:
     return SetupStatus(
-        setup_required=auth.get_user(db) is None,
-        email_configured=settings.email_configured,
+        setup_required=auth.get_user(db) is None, email_configured=config is not None
     )
 
 

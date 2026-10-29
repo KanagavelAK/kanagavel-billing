@@ -61,6 +61,15 @@ def _out(db: Session, bill: Bill, settings: Settings) -> BillOut:
             "can_delete": service.is_latest(db, bill) and not bill.payments,
             "items": bill.items,
             "payments": bill.payments,
+            "emails": bill.emails,
+            "signed_copy_name": bill.signed_copy_path.rsplit("/", 1)[-1]
+            if bill.signed_copy_path
+            else "",
+            "signed_copy_location": service.display_path(
+                bill.signed_copy_path, settings.data_dir, settings.host_data_dir
+            )
+            if bill.signed_copy_path
+            else "",
             **payment_fields(bill, local_today(settings)),
         }
     )
@@ -214,6 +223,13 @@ def update_bill(
     _save_file(bill, business, settings)
     if old_path != bill.file_path:
         service.remove_file(settings.data_dir, old_path)
+    if bill.signed_copy_path:  # keep the signed copy next to the bill's new name/folder
+        new_scan = service.signed_copy_path(bill, "." + bill.signed_copy_path.rsplit(".", 1)[-1])
+        try:
+            service.move_file(settings.data_dir, bill.signed_copy_path, new_scan)
+        except service.BillFileError as exc:
+            raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from None
+        bill.signed_copy_path = new_scan
     audit.record(db, "bill.updated", entity_type="bill", entity_id=str(bill.id), before=before)
     db.commit()
     return _out(db, bill, settings)
@@ -261,10 +277,13 @@ def delete_bill(
         )
     service.release_number(db, bill)
     path = bill.file_path
+    scan = bill.signed_copy_path
     audit.record(db, "bill.deleted", entity_type="bill", entity_id=str(bill.id), **_snapshot(bill))
     db.delete(bill)
     db.commit()
     service.remove_file(settings.data_dir, path)
+    if scan:
+        service.remove_file(settings.data_dir, scan)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

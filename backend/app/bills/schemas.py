@@ -81,6 +81,17 @@ class BillPayment(BaseModel):
     notes: str
 
 
+class BillEmailOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    sent_at: datetime
+    to: str
+    cc: str
+    subject: str
+    attachments: str
+
+
 class BillOut(BillSummary):
     company_address1: str
     company_address2: str
@@ -97,7 +108,11 @@ class BillOut(BillSummary):
     amount_in_words: str
     items: list[BillItemOut]
     payments: list[BillPayment]
+    emails: list[BillEmailOut]
     file_location: str
+    signed_copy_name: str  # file name, empty when no signed copy is uploaded
+    signed_copy_location: str
+    signed_copy_uploaded_at: datetime | None
     can_delete: bool
     created_at: datetime
     updated_at: datetime

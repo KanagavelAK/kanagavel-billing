@@ -10,9 +10,11 @@ from app.auth.deps import current_user
 from app.auth.router import router as auth_router
 from app.billing.states import STATES
 from app.bills.router import router as bills_router
+from app.bills.sending import router as bill_sending_router
 from app.business.router import router as business_router
 from app.core.config import get_settings
 from app.core.db import get_db
+from app.mail.router import router as email_settings_router
 from app.materials.router import router as materials_router
 from app.parties.router import companies_router, suppliers_router
 from app.payments.router import router as payments_router
@@ -52,6 +54,8 @@ app.include_router(suppliers_router)
 app.include_router(materials_router)
 app.include_router(bills_router)
 app.include_router(payments_router)
+app.include_router(bill_sending_router)
+app.include_router(email_settings_router)
 
 
 @app.get("/api/states", tags=["states"], dependencies=[Depends(current_user)])

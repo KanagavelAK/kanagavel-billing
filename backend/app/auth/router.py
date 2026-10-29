@@ -25,7 +25,7 @@ from app.auth.schemas import (
 from app.core import clock
 from app.core.config import Settings, get_settings
 from app.core.db import get_db
-from app.mail.sender import Mailer, MailError, get_mailer
+from app.mail.sender import MailConfig, Mailer, MailError, get_mail_config, get_mailer
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -75,8 +75,9 @@ def forgot_password(
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
     mailer: Mailer = Depends(get_mailer),
+    config: MailConfig | None = Depends(get_mail_config),
 ) -> Message:
-    if not settings.email_configured:
+    if config is None:
         raise HTTPException(
             status.HTTP_503_SERVICE_UNAVAILABLE,
             "Email is not set up yet, so a reset link can't be sent. "

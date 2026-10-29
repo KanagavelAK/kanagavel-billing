@@ -41,6 +41,9 @@ class Bill(Base):
     amount_in_words: Mapped[str] = mapped_column(String(300))
     status: Mapped[str] = mapped_column(String(20))
     file_path: Mapped[str] = mapped_column(String(500))  # relative to the data folder
+    # The printed, hand-signed and scanned bill (PDF or photo), relative to the data folder.
+    signed_copy_path: Mapped[str] = mapped_column(String(500), default="")
+    signed_copy_uploaded_at: Mapped[datetime | None]
     created_at: Mapped[datetime]
     updated_at: Mapped[datetime]
 
@@ -49,6 +52,9 @@ class Bill(Base):
     )
     payments: Mapped[list["Payment"]] = relationship(  # noqa: F821 (app.payments.models)
         order_by="Payment.paid_on", lazy="selectin", passive_deletes="all"
+    )
+    emails: Mapped[list["BillEmail"]] = relationship(
+        order_by="BillEmail.sent_at", lazy="selectin", cascade="all, delete-orphan"
     )
 
     @property
@@ -77,3 +83,17 @@ class BillNumberSeries(Base):
 
     fy: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
     next_number: Mapped[int]
+
+
+class BillEmail(Base):
+    """A record of each time the bill was emailed."""
+
+    __tablename__ = "bill_emails"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    bill_id: Mapped[int] = mapped_column(ForeignKey("bills.id", ondelete="CASCADE"), index=True)
+    sent_at: Mapped[datetime]
+    to: Mapped[str] = mapped_column(String(300))
+    cc: Mapped[str] = mapped_column(String(300))
+    subject: Mapped[str] = mapped_column(String(300))
+    attachments: Mapped[str] = mapped_column(String(500))  # file names, comma-separated
