@@ -18,7 +18,7 @@ from app.importer.parser import parse_workbook
 from app.importer.resync import resync_bills
 from app.parties.models import Company
 from tests.conftest import make_gstin
-from tests.test_bills import KA, _company
+from tests.test_bills import KA, _bill, _company
 
 TN_GSTIN = make_gstin("33PQRST6789K1Z")
 KA_GSTIN = KA["gstin"]
@@ -179,7 +179,7 @@ def test_preview_then_import(logged_in: TestClient, settings: Settings) -> None:
     assert _commit(logged_in, choices, *files)["imported"] == 0
 
 
-def test_existing_company_matched_by_gstin(logged_in: TestClient) -> None:
+def test_existing_company_matched_by_gstin(logged_in: TestClient, settings: Settings) -> None:
     company_id = _company(logged_in, {**KA, "name": "Example Packaging"})
     data = old_bill(3, igst=True, gstin=KA_GSTIN, name="EXAMPLE PACKAGING LLP,")
     assert _preview(logged_in, ("003.xlsx", data))[0]["company_is_new"] is False
@@ -191,6 +191,8 @@ def test_existing_company_matched_by_gstin(logged_in: TestClient) -> None:
     assert bill["company_name"] == "EXAMPLE PACKAGING LLP,"
     company = logged_in.get(f"/api/companies/{company_id}").json()
     assert company["name"] == "Example Packaging"
+    saved = settings.data_dir / "2025/Bills/Example Packaging/003-Example Packaging-003.xlsx"
+    assert saved.is_file()  # in the company's own folder
 
 
 def test_party_text_kept_exactly(logged_in: TestClient) -> None:
@@ -230,6 +232,36 @@ def test_earlier_imports_put_back_in_line(
     assert company.name == "Sample Traders Pvt Ltd.,"
     assert (settings.data_dir / bill.file_path).read_bytes() == data
     assert not (settings.data_dir / old_path).exists()
+    assert resync_bills(db, settings.data_dir) == 0
+
+
+def test_earlier_import_with_existing_company_put_back(
+    logged_in: TestClient, db: Session, settings: Settings
+) -> None:
+    company_id = _company(logged_in, {**KA, "name": "Example Packaging"})
+    data = old_bill(3, igst=True, gstin=KA_GSTIN, name="EXAMPLE PACKAGING LLP,")
+    _commit(logged_in, [{"file_name": "003.xlsx"}], ("003.xlsx", data))
+    bill = db.scalars(select(Bill)).one()
+    company = db.get(Company, company_id)
+    # As the earlier version imported it: the existing company's text.
+    bill.company_name, bill.company_address1 = company.name, company.address1
+    db.commit()
+    path = bill.file_path
+
+    assert resync_bills(db, settings.data_dir) == 1
+    db.refresh(bill)
+    db.refresh(company)
+    assert (bill.company_name, bill.company_address1) == (
+        "EXAMPLE PACKAGING LLP,",
+        "No 5, Test Street,",
+    )
+    assert company.name == "Example Packaging"  # really a different text: company kept
+    assert bill.file_path == path  # stays in the company's folder
+
+
+def test_app_made_bills_left_alone(logged_in: TestClient, db: Session, settings: Settings) -> None:
+    company_id = _company(logged_in, {**KA, "name": "Example Packaging"})
+    _bill(logged_in, company_id)
     assert resync_bills(db, settings.data_dir) == 0
 
 

@@ -328,7 +328,7 @@ async def commit(
         )
         service.apply_bill(bill, plan.body, company, business, intra_state=parsed.intra_state)
         copy_party_text(bill, parsed)
-        bill.file_path = service.relative_path(bill)
+        bill.file_path = service.company_path(bill, company)
         db.add(bill)
         db.flush()
         if chosen[row.file_name].paid:

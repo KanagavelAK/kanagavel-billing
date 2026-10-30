@@ -86,3 +86,12 @@ def restore_logo(xlsx: bytes, drawing_xml: bytes) -> bytes:
         for name, data in parts.items():
             dst.writestr(name, data)
     return out.getvalue()
+
+
+def made_by_app(xlsx: bytes) -> bool:
+    """True for bills this app rendered (they carry the logo under our own id)."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(xlsx)) as z:
+            return f'r:id="{_REL_ID}"' in z.read(_SHEET).decode("utf-8")
+    except (KeyError, zipfile.BadZipFile):
+        return False

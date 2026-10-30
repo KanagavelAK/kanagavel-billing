@@ -145,11 +145,17 @@ def relative_path(bill: Bill) -> str:
     return relative_path_for(bill.fy, bill.number_text, bill.company_name)
 
 
+def company_path(bill: Bill, company: Company) -> str:
+    """Path under the company's own name: an imported bill may print the name differently."""
+    return relative_path_for(bill.fy, bill.number_text, company.name)
+
+
 def signed_copy_path(bill: Bill, extension: str) -> str:
-    """e.g. "2025/Signed Copies/ABC Traders/014-ABC Traders-014.pdf"."""
-    folder = PurePosixPath(str(bill.fy), SIGNED_COPIES, safe_name(bill.company_name))
-    name = bill_filename(bill.number_text, bill.company_name).removesuffix(".xlsx") + extension
-    return str(folder / name)
+    """Named like the bill's Excel file, e.g. "2025/Signed Copies/ABC/014-ABC-014.pdf"."""
+    excel = PurePosixPath(bill.file_path)
+    return str(
+        PurePosixPath(str(bill.fy), SIGNED_COPIES, excel.parent.name, excel.stem + extension)
+    )
 
 
 def move_file(data_dir: Path, old: str, new: str) -> None:
