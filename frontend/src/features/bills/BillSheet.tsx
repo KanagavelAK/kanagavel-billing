@@ -29,7 +29,7 @@ import {
 import { MaterialInput } from "./MaterialInput";
 
 export const MAX_ITEMS = 12;
-const MAX_DESCRIPTION = 60;
+const MAX_DESCRIPTION = 80;
 
 type Row = { description: string; hsn_sac: string; qty: string; unit: string; rate: string; amount: string };
 type RowErrors = Partial<Record<keyof Row, string>>;

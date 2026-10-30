@@ -32,6 +32,14 @@ needed and opens the browser.
 | `update.bat` | Back up the database, then rebuild and restart (after a new version or a `.env` change) |
 | `reset-password.bat` | Choose a new login password on this PC (if forgotten and email isn't set up) |
 
+## Importing old bills
+
+**Sales bills → Import old bills → Choose year folder** (e.g. the `2025` folder of old Excel
+bills). The app reads every bill, shows a review list, and imports the ticked ones with their
+original numbers and dates. Companies are created automatically (add their manager emails
+afterwards), the original Excel files are copied into the data folder, and the next bill
+number continues after the imported ones. Old `.xls` files must be saved as `.xlsx` first.
+
 ## Email (Gmail)
 
 Signed bills (each to its own company's manager email) and "forgot password" links are sent

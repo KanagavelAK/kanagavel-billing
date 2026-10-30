@@ -37,3 +37,7 @@ Thumbs.db
 .idea/
 ~$*.xlsx
 *.tsbuildinfo
+
+# Old bills brought for testing the importer (confidential)
+/sample/
+/samples/

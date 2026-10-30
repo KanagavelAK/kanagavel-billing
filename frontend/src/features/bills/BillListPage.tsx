@@ -1,4 +1,4 @@
-import { Download, Plus, Search } from "lucide-react";
+import { Download, FolderInput, Plus, Search } from "lucide-react";
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 
@@ -33,9 +33,14 @@ export function BillListPage() {
         title="Sales bills"
         description="Every bill is also saved as an Excel file in the year and company folder."
         action={
-          <Link to="/bills/new" className={buttonClasses("primary")}>
-            <Plus className="size-4" aria-hidden /> New bill
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link to="/bills/import" className={buttonClasses("secondary")}>
+              <FolderInput className="size-4" aria-hidden /> Import old bills
+            </Link>
+            <Link to="/bills/new" className={buttonClasses("primary")}>
+              <Plus className="size-4" aria-hidden /> New bill
+            </Link>
+          </div>
         }
       />
       {message && (

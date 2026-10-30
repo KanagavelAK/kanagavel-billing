@@ -15,6 +15,7 @@ import { DashboardPage } from "./features/dashboard/DashboardPage";
 import { MaterialsSettings } from "./features/materials/MaterialsSettings";
 import { PartyEditPage } from "./features/parties/PartyEditPage";
 import { PartyListPage } from "./features/parties/PartyListPage";
+import { ImportPage } from "./features/import/ImportPage";
 import { GmailPage } from "./features/mail/GmailPage";
 import { AccountSettings, BusinessSettings, SettingsLayout } from "./features/settings/SettingsPage";
 import { PaymentsPage } from "./features/payments/PaymentsPage";
@@ -56,6 +57,7 @@ export function App() {
             <Route index element={<DashboardPage />} />
             <Route path="bills" element={<BillListPage />} />
             <Route path="bills/new" element={<BillEditPage />} />
+            <Route path="bills/import" element={<ImportPage />} />
             <Route path="bills/:id" element={<BillViewPage />} />
             <Route path="bills/:id/edit" element={<BillEditPage />} />
             <Route path="payments" element={<PaymentsPage />} />

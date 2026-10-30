@@ -40,8 +40,18 @@ def _gst(bill: Bill) -> GstBreakdown:
     )
 
 
-def apply_bill(bill: Bill, body: BillIn, company: Company, business: BusinessProfile) -> None:
-    """Copy the form, the company details and the calculated totals onto ``bill``."""
+def apply_bill(
+    bill: Bill,
+    body: BillIn,
+    company: Company,
+    business: BusinessProfile,
+    intra_state: bool | None = None,
+) -> None:
+    """Copy the form, the company details and the calculated totals onto ``bill``.
+
+    CGST+SGST or IGST follows the two states, unless ``intra_state`` says otherwise
+    (imported old bills keep the tax type printed on them).
+    """
     bill.bill_date = body.bill_date
     bill.company_id = company.id
     bill.company_name = company.name
@@ -51,7 +61,9 @@ def apply_bill(bill: Bill, body: BillIn, company: Company, business: BusinessPro
     bill.company_state_code = company.state_code
     bill.company_gstin = company.gstin
     bill.gst_rate = body.gst_rate
-    bill.intra_state = business.gstin[:2] == company.state_code
+    bill.intra_state = (
+        business.gstin[:2] == company.state_code if intra_state is None else intra_state
+    )
     bill.items = [
         BillItem(
             line_no=i + 1,

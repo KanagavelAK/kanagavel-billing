@@ -47,6 +47,11 @@ export async function api<T>(
 export async function apiUpload<T>(path: string, file: File): Promise<T> {
   const form = new FormData();
   form.append("file", file);
+  return apiForm<T>(path, form);
+}
+
+/** POST multipart form data (files and fields). */
+export async function apiForm<T>(path: string, form: FormData): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`/api${path}`, { method: "POST", credentials: "same-origin", body: form });

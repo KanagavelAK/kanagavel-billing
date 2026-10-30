@@ -14,6 +14,7 @@ from app.bills.sending import router as bill_sending_router
 from app.business.router import router as business_router
 from app.core.config import get_settings
 from app.core.db import get_db
+from app.importer.router import router as import_router
 from app.mail.router import router as email_settings_router
 from app.mail.router import sent_router as sent_emails_router
 from app.materials.router import router as materials_router
@@ -58,6 +59,7 @@ app.include_router(payments_router)
 app.include_router(bill_sending_router)
 app.include_router(email_settings_router)
 app.include_router(sent_emails_router)
+app.include_router(import_router)
 
 
 @app.get("/api/states", tags=["states"], dependencies=[Depends(current_user)])

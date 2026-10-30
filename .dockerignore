@@ -19,3 +19,5 @@ scripts/
 backend/.venv
 backend/tests
 frontend/node_modules
+sample/
+samples/

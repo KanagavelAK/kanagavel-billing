@@ -8,8 +8,8 @@ from app.excel.layout import MAX_ITEMS
 
 Money = Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=2)]
 
-# Longer descriptions would run past the SAC column on the printed bill.
-MAX_DESCRIPTION = 60
+# Longer descriptions would run past the SAC column on the printed bill (old bills fit ~75).
+MAX_DESCRIPTION = 80
 
 
 class BillItemIn(BaseModel):

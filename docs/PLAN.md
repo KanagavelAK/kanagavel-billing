@@ -89,7 +89,7 @@ D:\KanagavelBackups\   (one .zip per night; can be moved to a second drive in .e
 | 4 | Sales bills + Excel editor + Excel files (first usable version) | done |
 | 5 | Payments, reminders, dashboard | done |
 | 6 | Signed copy upload + email (Gmail set up on the Gmail page in the left menu) | done |
-| 7 | Import old Excel bills (pick a whole year folder; companies created automatically; review screen) — needs 10–15 sample files | |
+| 7 | Import old Excel bills (Sales bills → Import old bills: pick a year folder, review, import; companies created automatically; original files kept; optional mark as paid) | done — tested on 15 real old bills |
 | 8 | Purchase bills | |
 | 9 | Monthly GST dashboard, reports, search, company & supplier analysis | |
 | 10 | Backup + restore | |

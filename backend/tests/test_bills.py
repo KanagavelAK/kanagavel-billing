@@ -131,7 +131,7 @@ def test_continue_numbering_from_old_bills(logged_in: TestClient, tn: int) -> No
         [SERVICE] * 13,
         [{"description": "No amount"}],
         [{"description": "Only qty", "qty": "2"}],
-        [{"description": "x" * 61, "amount": "1"}],
+        [{"description": "x" * 81, "amount": "1"}],
         [{"description": "Negative", "amount": "-5"}],
     ],
 )
