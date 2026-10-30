@@ -41,7 +41,7 @@ def _only_punctuation(old: tuple[str, ...], new: tuple[str, ...]) -> bool:
 def resync_bills(db: Session, data_dir: Path) -> int:
     """Fix the bills (and their companies) that differ from their file. Returns how many."""
     fixed = 0
-    for bill in db.scalars(select(Bill).order_by(Bill.id)):
+    for bill in db.scalars(select(Bill).order_by(Bill.id)).all():
         path = data_dir / bill.file_path
         try:
             parsed = parse_workbook(path.read_bytes(), path.name)
@@ -61,7 +61,12 @@ def resync_bills(db: Session, data_dir: Path) -> int:
             bill.company_address3,
         ) = exact
         new_path = service.relative_path(bill)  # the company folder name may change
-        service.move_file(data_dir, bill.file_path, new_path)
+        try:
+            service.move_file(data_dir, bill.file_path, new_path)
+        except service.BillFileError as exc:  # open in Excel: left for the next run
+            db.rollback()
+            print(exc)
+            continue
         bill.file_path = new_path
         db.commit()
         fixed += 1
