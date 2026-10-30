@@ -9,7 +9,7 @@ from openpyxl.styles import Border, Side
 
 from app.excel import layout
 from app.excel.renderer import render_invoice
-from app.excel.repair import remove_stray_borders, repair_saved_bills
+from app.excel.repair import repair_bill, repair_saved_bills
 from tests.sample_data import ONE_SERVICE, TN_COMPANY, make_invoice
 
 MEDIUM = Side(style="medium")
@@ -32,7 +32,7 @@ def _left(content: bytes, ref: str) -> str | None:
 
 def test_stray_line_removed_and_rest_kept() -> None:
     old = _with_left_border(["B14", "J14"])
-    fixed = remove_stray_borders(old)
+    fixed = repair_bill(old)
     assert fixed is not None
     assert _left(fixed, "B14") is None and _left(fixed, "J14") is None
     before = load_workbook(io.BytesIO(old))[layout.SHEET]
@@ -45,21 +45,34 @@ def test_stray_line_removed_and_rest_kept() -> None:
             assert other.value == cell.value, cell.coordinate
             assert repr(other.border) == repr(cell.border), cell.coordinate
             assert repr(other.font) == repr(cell.font), cell.coordinate
-    assert remove_stray_borders(fixed) is None  # already clean
+    assert repair_bill(fixed) is None  # already clean
 
 
 def test_real_vertical_line_kept() -> None:
-    assert remove_stray_borders(_with_left_border(["B13", "B14", "B15"])) is None
+    fixed = repair_bill(_with_left_border(["B13", "B14", "B15"]))
+    assert _left(fixed, "B14") == "medium"
+
+
+def test_long_names_on_one_line() -> None:
+    old = _with_left_border([])  # the old template: names wrap
+    fixed = repair_bill(old)
+    ws = load_workbook(io.BytesIO(fixed))[layout.SHEET]
+    for ref in layout.PARTY_NAME_CELLS:
+        a = ws[ref].alignment
+        assert a.shrink_to_fit and not a.wrap_text, ref
+        before = load_workbook(io.BytesIO(old))[layout.SHEET][ref].alignment
+        assert (a.horizontal, a.vertical) == (before.horizontal, before.vertical)
+    assert ws["A14"].alignment.horizontal == "left"  # other cells keep their style
 
 
 def test_clean_bill_untouched() -> None:
-    assert remove_stray_borders(render_invoice(make_invoice(TN_COMPANY, ONE_SERVICE))) is None
-    assert remove_stray_borders(b"not an xlsx") is None
+    assert repair_bill(render_invoice(make_invoice(TN_COMPANY, ONE_SERVICE))) is None
+    assert repair_bill(b"not an xlsx") is None
 
 
 def test_other_parts_unchanged() -> None:
     old = _with_left_border(["B14"])
-    fixed = remove_stray_borders(old)
+    fixed = repair_bill(old)
     with zipfile.ZipFile(io.BytesIO(old)) as a, zipfile.ZipFile(io.BytesIO(fixed)) as b:
         assert a.namelist() == b.namelist()
         changed = [n for n in a.namelist() if a.read(n) != b.read(n)]
