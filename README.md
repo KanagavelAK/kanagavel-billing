@@ -40,6 +40,14 @@ original numbers and dates. Companies are created automatically (add their manag
 afterwards), the original Excel files are copied into the data folder, and the next bill
 number continues after the imported ones. Old `.xls` files must be saved as `.xlsx` first.
 
+## Purchase bills
+
+**Purchase bills → New purchase bill**: pick the supplier, type the supplier's bill number,
+date and taxable value. CGST + SGST (supplier in your state) or IGST is worked out from the
+GST rate; if the paper bill shows different amounts (mixed rates, rounding), type them in.
+Attach the scan (saved as `<year>\Purchase Bills\<Supplier>\<bill no>-<Supplier>.pdf`) and
+record what you paid. The top of the page shows what is still owed to each supplier.
+
 ## Email (Gmail)
 
 Signed bills (each to its own company's manager email) and "forgot password" links are sent

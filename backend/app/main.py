@@ -23,6 +23,7 @@ from app.mail.router import sent_router as sent_emails_router
 from app.materials.router import router as materials_router
 from app.parties.router import companies_router, suppliers_router
 from app.payments.router import router as payments_router
+from app.purchases.router import router as purchases_router
 from app.setup.router import router as setup_router
 
 
@@ -69,6 +70,7 @@ app.include_router(suppliers_router)
 app.include_router(materials_router)
 app.include_router(bills_router)
 app.include_router(payments_router)
+app.include_router(purchases_router)
 app.include_router(bill_sending_router)
 app.include_router(email_settings_router)
 app.include_router(sent_emails_router)

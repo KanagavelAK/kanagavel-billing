@@ -26,18 +26,10 @@ from app.mail.sender import (
     get_mailer,
 )
 from app.parties.models import Company
+from app.storage.scans import media_type, read_scan
 
 router = APIRouter(prefix="/api/bills", tags=["bills"], dependencies=[Depends(current_user)])
 
-MAX_SCAN_BYTES = 15 * 1024 * 1024  # phone photos can be large; Gmail allows 25 MB in total
-
-# extension -> (content type, how the file starts)
-SCAN_TYPES = {
-    ".pdf": ("application/pdf", (b"%PDF",)),
-    ".jpg": ("image/jpeg", (b"\xff\xd8\xff",)),
-    ".jpeg": ("image/jpeg", (b"\xff\xd8\xff",)),
-    ".png": ("image/png", (b"\x89PNG",)),
-}
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
@@ -48,10 +40,6 @@ def _bill(db: Session, bill_id: int) -> Bill:
     return bill
 
 
-def _extension(path: str) -> str:
-    return "." + path.rsplit(".", 1)[-1].lower() if "." in path else ""
-
-
 @router.post("/{bill_id}/signed-copy")
 async def upload_signed_copy(
     bill_id: int,
@@ -60,18 +48,8 @@ async def upload_signed_copy(
     settings: Settings = Depends(get_settings),
 ) -> dict[str, str]:
     bill = _bill(db, bill_id)
-    extension = _extension(file.filename or "")
-    if extension not in SCAN_TYPES:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Use a PDF, JPG or PNG file")
-    data = await file.read(MAX_SCAN_BYTES + 1)
-    if len(data) > MAX_SCAN_BYTES:
-        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "The file is too big (max 15 MB)")
-    if not data.startswith(SCAN_TYPES[extension][1]):
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST, f"This doesn't look like a {extension} file"
-        )
-
-    new_path = service.signed_copy_path(bill, ".jpg" if extension == ".jpeg" else extension)
+    data, extension = await read_scan(file)
+    new_path = service.signed_copy_path(bill, extension)
     try:
         service.write_file(settings.data_dir, new_path, data)
     except service.BillFileError as exc:
@@ -93,9 +71,11 @@ def view_signed_copy(
     path = settings.data_dir / bill.signed_copy_path if bill.signed_copy_path else None
     if path is None or not path.is_file():
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No signed copy uploaded for this bill")
-    media_type = SCAN_TYPES.get(path.suffix.lower(), ("application/octet-stream",))[0]
     return FileResponse(
-        path, media_type=media_type, filename=path.name, content_disposition_type="inline"
+        path,
+        media_type=media_type(path.name),
+        filename=path.name,
+        content_disposition_type="inline",
     )
 
 
@@ -230,9 +210,7 @@ def send_bill_email(
             raise HTTPException(
                 status.HTTP_409_CONFLICT, "Upload the signed copy first (or untick it)."
             )
-        attachments.append(
-            Attachment(scan.name, scan.read_bytes(), SCAN_TYPES[scan.suffix.lower()][0])
-        )
+        attachments.append(Attachment(scan.name, scan.read_bytes(), media_type(scan.name)))
     if body.attach_excel:
         excel = settings.data_dir / bill.file_path
         if not excel.is_file():

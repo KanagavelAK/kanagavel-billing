@@ -30,7 +30,7 @@ const NAV: NavItem[] = [
   { to: "/bills", label: "Sales bills", icon: FileText, ready: true },
   { to: "/companies", label: "Companies", icon: Building2, ready: true },
   { to: "/payments", label: "Payments", icon: Wallet, ready: true },
-  { to: "/purchases", label: "Purchase bills", icon: ShoppingCart, ready: false },
+  { to: "/purchases", label: "Purchase bills", icon: ShoppingCart, ready: true },
   { to: "/suppliers", label: "Suppliers", icon: Truck, ready: true },
   { to: "/gst", label: "GST", icon: Landmark, ready: false },
   { to: "/reports", label: "Reports", icon: ChartColumn, ready: false },

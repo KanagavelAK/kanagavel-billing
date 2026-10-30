@@ -10,6 +10,7 @@ import { useMaterials } from "../materials/api";
 import { useParties } from "../parties/api";
 import { usePaymentSummary, type OpenBill } from "../payments/api";
 import { PaymentBadge } from "../payments/PaymentBadge";
+import { useOwed } from "../purchases/api";
 
 function Tile({
   label,
@@ -86,6 +87,7 @@ export function DashboardPage() {
   const materials = useMaterials();
   const stats = useBillStats();
   const payments = usePaymentSummary();
+  const owed = useOwed();
 
   const steps = [
     { done: true, text: "Login and business details are set up" },
@@ -131,7 +133,18 @@ export function DashboardPage() {
           to="/payments"
           alert={!!payments.data?.due_count}
         />
-        <Tile label="GST to pay" note="Coming with the GST step" />
+        <Tile
+          label="To pay suppliers"
+          value={owed.data ? `₹${rupees(apiPaise(owed.data.total))}` : undefined}
+          note={
+            owed.data
+              ? `${owed.data.bill_count} purchase bill${owed.data.bill_count === 1 ? "" : "s"}` +
+                (owed.data.overdue_count ? ` · ${owed.data.overdue_count} overdue` : "")
+              : "Loading…"
+          }
+          to="/purchases"
+          alert={!!owed.data?.overdue_count}
+        />
       </div>
 
       <Card title="Getting started" className="mt-6">

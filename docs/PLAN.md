@@ -39,7 +39,7 @@ D:\KanagavelData\
   2025\
     Bills\           <Company>\  014-<Company>-014.xlsx
     Signed Copies\   <Company>\  014-<Company>-014.pdf
-    Purchase Bills\  <Supplier>\ <supplier bill file>
+    Purchase Bills\  <Supplier>\ <bill no>-<Supplier>.pdf
 D:\KanagavelBackups\   (one .zip per night; can be moved to a second drive in .env)
 ```
 
@@ -90,7 +90,7 @@ D:\KanagavelBackups\   (one .zip per night; can be moved to a second drive in .e
 | 5 | Payments, reminders, dashboard | done |
 | 6 | Signed copy upload + email (Gmail set up on the Gmail page in the left menu) | done |
 | 7 | Import old Excel bills (Sales bills → Import old bills: pick a year folder, review, import; companies created automatically; original files kept; optional mark as paid) | done — tested on 15 real old bills |
-| 8 | Purchase bills | |
+| 8 | Purchase bills (supplier bills with CGST/SGST or IGST worked out from the rate and editable, optional pay-by date, scan in the supplier folder, part payments, amount owed per supplier on the page and dashboard) | done |
 | 9 | Monthly GST dashboard, reports, search, company & supplier analysis | |
 | 10 | Backup + restore | |
 | 11 | Install on dad's PC (fresh install; laptop is only for building/testing) + import his old bills | |
