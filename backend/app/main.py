@@ -1,3 +1,5 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -14,6 +16,7 @@ from app.bills.sending import router as bill_sending_router
 from app.business.router import router as business_router
 from app.core.config import get_settings
 from app.core.db import get_db
+from app.excel.repair import repair_saved_bills
 from app.importer.router import router as import_router
 from app.mail.router import router as email_settings_router
 from app.mail.router import sent_router as sent_emails_router
@@ -22,8 +25,17 @@ from app.parties.router import companies_router, suppliers_router
 from app.payments.router import router as payments_router
 from app.setup.router import router as setup_router
 
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    # Bills saved before the template fix still have a line through the address.
+    repair_saved_bills(get_settings().data_dir)
+    yield
+
+
 app = FastAPI(
     title="Kanagavel Billing",
+    lifespan=lifespan,
     docs_url="/api/docs",
     redoc_url=None,
     openapi_url="/api/openapi.json",

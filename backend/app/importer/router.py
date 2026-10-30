@@ -27,6 +27,7 @@ from app.core import clock
 from app.core.config import Settings, get_settings
 from app.core.db import get_db
 from app.core.text import name_key
+from app.excel.repair import remove_stray_borders
 from app.importer.parser import NotABill, ParsedBill, parse_workbook
 from app.parties.models import Company
 from app.payments.models import Payment
@@ -333,8 +334,8 @@ async def commit(
     for fy in {bill.fy for bill in imported}:
         _move_numbering_past(db, fy)
 
-    # Keep the original Excel files exactly as they were typed.
-    contents = {p.row.file_name: p.content for p in planned}
+    # Keep the original Excel files as they were typed, minus the stray address line.
+    contents = {p.row.file_name: remove_stray_borders(p.content) or p.content for p in planned}
     written: list[str] = []
     try:
         for plan, bill in zip(
