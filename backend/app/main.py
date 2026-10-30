@@ -27,9 +27,10 @@ from app.setup.router import router as setup_router
 
 
 @asynccontextmanager
-async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # Bills saved before the template fix still have a line through the address.
-    repair_saved_bills(get_settings().data_dir)
+    settings = app.dependency_overrides.get(get_settings, get_settings)()  # tests use a temp dir
+    repair_saved_bills(settings.data_dir)
     yield
 
 

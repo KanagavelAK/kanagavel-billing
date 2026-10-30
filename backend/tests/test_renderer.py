@@ -48,6 +48,10 @@ def _without_shrink(style: tuple) -> tuple:
     return tuple(part.replace("shrinkToFit=True", "shrinkToFit=None") for part in style)
 
 
+def _without_wrap(style: tuple) -> tuple:
+    return tuple(part.replace("wrapText=True", "wrapText=None") for part in style)
+
+
 def assert_same_format(
     actual: Worksheet, expected: Worksheet, skip: set[str] = frozenset()
 ) -> None:
@@ -57,9 +61,13 @@ def assert_same_format(
                 continue
             other = actual[cell.coordinate]
             got = _style(other)
+            want = _style(cell)
             if cell.coordinate in _SHRINK_OK:
                 got = _without_shrink(got)
-            assert got == _style(cell), f"style differs at {cell.coordinate}"
+            if cell.coordinate in layout.PARTY_NAME_CELLS:  # one line, shrunk to fit
+                got = _without_wrap(_without_shrink(got))
+                want = _without_wrap(_without_shrink(want))
+            assert got == want, f"style differs at {cell.coordinate}"
     for key, dim in expected.column_dimensions.items():
         assert actual.column_dimensions[key].width == dim.width, f"width of column {key}"
     for r in range(1, 62):
@@ -199,6 +207,12 @@ def test_paise_show_two_decimals_and_narrow_cells_shrink() -> None:
     assert ws["O22"].alignment.shrink_to_fit and ws["M22"].alignment.shrink_to_fit
     assert ws["P37"].number_format == "0.00"  # IGST 63.50, not 63.5
     assert (ws["P23"].value, ws["P23"].number_format) == (100, "General")  # whole: unchanged
+
+
+def test_long_company_name_stays_on_one_line() -> None:
+    ws = _sheet(render_invoice(make_invoice(KA_COMPANY, ONE_SERVICE)))
+    for ref in layout.PARTY_NAME_CELLS:
+        assert ws[ref].alignment.shrink_to_fit and not ws[ref].alignment.wrap_text
 
 
 def test_five_digit_rate_shrinks_instead_of_hashes() -> None:

@@ -46,12 +46,12 @@ def _set_money(cell: Cell, value: Decimal) -> None:
     _shrink_to_fit(cell)  # big totals get smaller text instead of "####"
 
 
-def _shrink_to_fit(cell: Cell) -> None:
+def _shrink_to_fit(cell: Cell, one_line: bool = False) -> None:
     a = cell.alignment
     cell.alignment = Alignment(
         horizontal=a.horizontal,
         vertical=a.vertical,
-        wrap_text=a.wrap_text,
+        wrap_text=None if one_line else a.wrap_text,  # Excel won't shrink wrapped text
         indent=a.indent,
         text_rotation=a.text_rotation,
         shrink_to_fit=True,
@@ -160,6 +160,8 @@ def render_invoice(doc: InvoiceDocument, template: Path = layout.MASTER_TEMPLATE
     _fill_placeholders(ws, _placeholder_values(doc))
     _write_items(ws, doc.items)
     _shrink_to_fit(ws[layout.AMOUNT_IN_WORDS_CELL])  # long lakh/crore wording stays in its box
+    for ref in layout.PARTY_NAME_CELLS:
+        _shrink_to_fit(ws[ref], one_line=True)
 
     buffer = io.BytesIO()
     wb.save(buffer)

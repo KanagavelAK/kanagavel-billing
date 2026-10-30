@@ -152,6 +152,14 @@ def _bill_date(ws: Worksheet) -> date:
     raise NotABill("No bill date found")
 
 
+def _join_lines(lines: list[str]) -> str:
+    """Join address lines into one, adding a comma only where the line has none."""
+    out = lines[0]
+    for line in lines[1:]:
+        out += (" " if out.endswith((",", ".", ";")) else ", ") + line
+    return out
+
+
 def _strip_label(text: str) -> str:
     return re.sub(r"^\s*(gst(in)?\s*(no)?\.?)\s*[:\-]?\s*", "", text, flags=re.IGNORECASE).strip()
 
@@ -172,13 +180,13 @@ def _receiver(ws: Worksheet) -> tuple[str, list[str], str, list[str]]:
         if re.search(r"\bgst", text, re.IGNORECASE):
             gstin_text = text
             break
-        lines.append(text.rstrip(", "))
+        lines.append(text.strip())  # exactly as typed, trailing commas included
     if not lines:
         raise NotABill("The company name is empty")
-    name, address = lines[0].rstrip(".,; "), lines[1:]
+    name, address = lines[0], lines[1:]
     warnings: list[str] = []
     if len(address) > ADDRESS_LINES:  # the app keeps 3 address lines; join the extra ones
-        address = address[: ADDRESS_LINES - 1] + [", ".join(address[ADDRESS_LINES - 1 :])]
+        address = address[: ADDRESS_LINES - 1] + [_join_lines(address[ADDRESS_LINES - 1 :])]
     gstin = ""
     compact = re.sub(r"[\s\-]", "", _strip_label(gstin_text).upper())
     match = _GSTIN.search(compact)

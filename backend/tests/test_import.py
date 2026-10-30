@@ -8,9 +8,15 @@ from decimal import Decimal
 import pytest
 from fastapi.testclient import TestClient
 from openpyxl import Workbook, load_workbook
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
+from app.bills import service
+from app.bills.models import Bill
 from app.core.config import Settings
 from app.importer.parser import parse_workbook
+from app.importer.resync import resync_bills
+from app.parties.models import Company
 from tests.conftest import make_gstin
 from tests.test_bills import KA, _company
 
@@ -95,10 +101,10 @@ def test_parser_reads_both_layouts() -> None:
     intra = parse_workbook(old_bill(14, extra_address=True), "014 Sample 014.xlsx")
     assert (intra.number, intra.bill_date.isoformat()) == (14, "2025-05-02")
     assert intra.company_name == "Sample Traders"
-    assert intra.address_lines == [
-        "No 5, Test Street",
-        "Industrial Estate",
-        "Chennai-600032., State Code:TamilNadu:33",
+    assert intra.address_lines == [  # exactly as typed, trailing commas kept
+        "No 5, Test Street,",
+        "Industrial Estate,",
+        "Chennai-600032. State Code:TamilNadu:33",
     ]
     assert intra.gstin == TN_GSTIN
     assert [(i.description, i.qty, i.unit, i.rate, i.amount) for i in intra.items] == [
@@ -181,6 +187,50 @@ def test_existing_company_matched_by_gstin(logged_in: TestClient) -> None:
     assert result["companies_created"] == []
     bill = logged_in.get("/api/bills", params={"fy": 2025}).json()[0]
     assert bill["company_id"] == company_id
+    # The old bill shows the receiver as printed on it; the company keeps its own name.
+    assert bill["company_name"] == "EXAMPLE PACKAGING LLP,"
+    company = logged_in.get(f"/api/companies/{company_id}").json()
+    assert company["name"] == "Example Packaging"
+
+
+def test_party_text_kept_exactly(logged_in: TestClient) -> None:
+    data = old_bill(8, name="Sample Traders Pvt Ltd.,")
+    _commit(logged_in, [{"file_name": "008.xlsx"}], ("008.xlsx", data))
+    bill_id = logged_in.get("/api/bills", params={"fy": 2025}).json()[0]["id"]
+    bill = logged_in.get(f"/api/bills/{bill_id}").json()
+    assert bill["company_name"] == "Sample Traders Pvt Ltd.,"
+    assert (bill["company_address1"], bill["company_address3"]) == (
+        "No 5, Test Street,",
+        "Chennai-600032.",
+    )
+
+
+def test_earlier_imports_put_back_in_line(
+    logged_in: TestClient, db: Session, settings: Settings
+) -> None:
+    data = old_bill(9, name="Sample Traders Pvt Ltd.,")
+    _commit(logged_in, [{"file_name": "009.xlsx"}], ("009.xlsx", data))
+    bill = db.scalars(select(Bill)).one()
+    company = db.get(Company, bill.company_id)
+    # As the earlier version imported it: trailing punctuation trimmed, folder named so.
+    company.name, company.name_key = "Sample Traders Pvt Ltd", "sample traders pvt ltd"
+    bill.company_name, bill.company_address1 = "Sample Traders Pvt Ltd", "No 5, Test Street"
+    old_path = service.relative_path(bill)
+    service.move_file(settings.data_dir, bill.file_path, old_path)
+    bill.file_path = old_path
+    db.commit()
+
+    assert resync_bills(db, settings.data_dir) == 1
+    db.refresh(bill)
+    db.refresh(company)
+    assert (bill.company_name, bill.company_address1) == (
+        "Sample Traders Pvt Ltd.,",
+        "No 5, Test Street,",
+    )
+    assert company.name == "Sample Traders Pvt Ltd.,"
+    assert (settings.data_dir / bill.file_path).read_bytes() == data
+    assert not (settings.data_dir / old_path).exists()
+    assert resync_bills(db, settings.data_dir) == 0
 
 
 def test_wrong_total_needs_a_check(logged_in: TestClient) -> None:

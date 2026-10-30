@@ -235,16 +235,31 @@ async def preview(files: list[UploadFile], db: Session = Depends(get_db)) -> lis
     return [p.row for p in planned]
 
 
-def _new_company(parsed: ParsedBill, business: BusinessProfile) -> Company:
+def party_text(parsed: ParsedBill) -> tuple[str, str, str, str]:
+    """Name and 3 address lines exactly as printed on the old bill (cut to the field sizes)."""
     lines = [*parsed.address_lines, "", "", ""][:3]
+    return parsed.company_name[:120], lines[0][:80], lines[1][:80], lines[2][:80]
+
+
+def copy_party_text(bill: Bill, parsed: ParsedBill) -> None:
+    """The bill shows the receiver as printed on it, even if the company was matched by GSTIN."""
+    (
+        bill.company_name,
+        bill.company_address1,
+        bill.company_address2,
+        bill.company_address3,
+    ) = party_text(parsed)
+
+
+def _new_company(parsed: ParsedBill, business: BusinessProfile) -> Company:
+    name, address1, address2, address3 = party_text(parsed)
     now = clock.utcnow()
-    name = parsed.company_name[:120]
     return Company(
         name=name,
         name_key=name_key(name),
-        address1=lines[0][:80],
-        address2=lines[1][:80],
-        address3=lines[2][:80],
+        address1=address1,
+        address2=address2,
+        address3=address3,
         state_code=parsed.gstin[:2] if parsed.gstin else business.gstin[:2],
         gstin=parsed.gstin,
         contact_name="",
@@ -312,6 +327,7 @@ async def commit(
             updated_at=now,
         )
         service.apply_bill(bill, plan.body, company, business, intra_state=parsed.intra_state)
+        copy_party_text(bill, parsed)
         bill.file_path = service.relative_path(bill)
         db.add(bill)
         db.flush()

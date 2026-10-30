@@ -12,6 +12,9 @@ LOGO_DRAWING = ASSETS / "logo_drawing.xml"
 
 SHEET = "Sheet1"
 
+# Receiver and consignee names: one line, shrunk to fit (wrapped, only the last line showed).
+PARTY_NAME_CELLS = ("A13", "I13")
+
 ITEM_FIRST_ROW = 22
 MAX_ITEMS = 12
 ITEM_COLUMNS = {
