@@ -1,5 +1,7 @@
+import zipfile
 from datetime import date
 from decimal import Decimal
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.responses import FileResponse
@@ -16,6 +18,7 @@ from app.business.models import BusinessProfile
 from app.core import clock
 from app.core.config import Settings, get_settings
 from app.core.db import get_db
+from app.excel.preview import sheet_preview
 from app.parties.models import Company
 from app.payments.service import payment_fields
 from app.storage.paths import fy_start_year
@@ -296,3 +299,20 @@ def download_excel(
     if not path.is_file():  # e.g. deleted by hand: make it again from the saved bill
         _save_file(bill, _business(db), settings)
     return FileResponse(path, media_type=XLSX, filename=path.name)
+
+
+@router.get("/{bill_id}/excel-preview")
+def preview_excel(
+    bill_id: int, db: Session = Depends(get_db), settings: Settings = Depends(get_settings)
+) -> dict[str, Any]:
+    """The saved Excel file described cell by cell, for drawing it in the browser."""
+    bill = _bill(db, bill_id)
+    path = settings.data_dir / bill.file_path
+    if not path.is_file():
+        _save_file(bill, _business(db), settings)
+    try:
+        return sheet_preview(path)
+    except (OSError, ValueError, KeyError, zipfile.BadZipFile) as exc:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Could not read the Excel file. Open it in Excel instead."
+        ) from exc

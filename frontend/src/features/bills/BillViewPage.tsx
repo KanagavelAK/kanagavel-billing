@@ -1,4 +1,4 @@
-import { ArrowLeft, Ban, Check, Copy, Download, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { ArrowLeft, Ban, Check, Copy, Download, Eye, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 
@@ -10,6 +10,7 @@ import { useAddMaterial, useMaterials } from "../materials/api";
 import { BillPayments } from "../payments/BillPayments";
 import { excelUrl, useBill, useCancelBill, useDeleteBill, useRestoreBill, type Bill } from "./api";
 import { BillView } from "./BillSheet";
+import { ExcelPreviewDialog } from "./ExcelPreview";
 import { SignedCopyCard } from "./SignedCopyCard";
 
 const key = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
@@ -89,6 +90,7 @@ export function BillViewPage() {
   const cancel = useCancelBill();
   const restore = useRestoreBill();
   const remove = useDeleteBill();
+  const [previewing, setPreviewing] = useState(false);
 
   if (business.isPending || bill.isPending) return <FullPageSpinner />;
   const loadError = business.error ?? bill.error;
@@ -110,7 +112,10 @@ export function BillViewPage() {
         description={`${b.company_name} · year ${b.fy}`}
         action={
           <div className="flex flex-wrap gap-2">
-            <a href={excelUrl(b.id)} download className={buttonClasses("primary")}>
+            <button type="button" onClick={() => setPreviewing(true)} className={buttonClasses("primary")}>
+              <Eye className="size-4" aria-hidden /> Excel preview
+            </button>
+            <a href={excelUrl(b.id)} download className={buttonClasses("secondary")}>
               <Download className="size-4" aria-hidden /> Download Excel
             </a>
             {!cancelled && (
@@ -129,6 +134,13 @@ export function BillViewPage() {
       </div>
 
       <BillView bill={b} business={business.data!} />
+      {previewing && (
+        <ExcelPreviewDialog
+          billId={b.id}
+          title={`Bill ${b.number_text} · ${b.company_name}`}
+          onClose={() => setPreviewing(false)}
+        />
+      )}
 
       <BillPayments bill={b} />
 

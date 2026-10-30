@@ -41,3 +41,5 @@ Thumbs.db
 # Old bills brought for testing the importer (confidential)
 /sample/
 /samples/
+# Year folders of old bills copied into the project (confidential)
+/[0-9][0-9][0-9][0-9]/

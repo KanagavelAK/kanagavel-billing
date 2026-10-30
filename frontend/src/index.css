@@ -23,3 +23,24 @@ body,
 body {
   @apply bg-slate-50 text-slate-800 antialiased;
 }
+
+/* Excel preview (features/bills/ExcelPreview.tsx) */
+.excel-head {
+  background: #f3f3f3;
+  border: 1px solid #c8c8c8;
+  color: #444;
+  font: 11px "Segoe UI", system-ui, sans-serif;
+  padding: 0;
+}
+.excel-cell .excel-hash {
+  display: none;
+}
+.excel-cell[data-overflow] > span:first-child {
+  display: none;
+}
+.excel-cell[data-overflow] .excel-hash {
+  display: inline;
+  overflow: hidden;
+  width: 100%;
+  text-align: right;
+}
