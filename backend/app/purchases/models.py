@@ -44,6 +44,7 @@ class PurchaseBill(Base):
 
     payments: Mapped[list["PurchasePayment"]] = relationship(
         order_by="PurchasePayment.paid_on, PurchasePayment.id",
+        lazy="selectin",
         cascade="all, delete-orphan",
         passive_deletes=True,
     )

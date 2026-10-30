@@ -146,7 +146,7 @@ export function SettingsLayout() {
   return (
     <>
       <PageHeader title="Settings" />
-      <nav className="mb-6 flex gap-1 overflow-x-auto border-b border-slate-200" aria-label="Settings">
+      <nav className="mb-6 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-slate-200" aria-label="Settings">
         {TABS.map((tab) => (
           <NavLink
             key={tab.to}

@@ -4,13 +4,14 @@ import { Link } from "react-router";
 import { PageHeader } from "../../components/AppLayout";
 import { Card } from "../../components/ui";
 import { useBillStats } from "../bills/api";
-import { apiPaise, rupees } from "../bills/calc";
+import { apiPaise, fyOf, rupees, todayIso } from "../bills/calc";
 import { useBusiness } from "../business/api";
 import { useMaterials } from "../materials/api";
 import { useParties } from "../parties/api";
 import { usePaymentSummary, type OpenBill } from "../payments/api";
 import { PaymentBadge } from "../payments/PaymentBadge";
 import { useOwed } from "../purchases/api";
+import { useGstYear } from "../reports/api";
 
 function Tile({
   label,
@@ -88,6 +89,9 @@ export function DashboardPage() {
   const stats = useBillStats();
   const payments = usePaymentSummary();
   const owed = useOwed();
+  const gst = useGstYear(fyOf(todayIso()));
+  const gstMonth = gst.data?.months.find((m) => m.month === gst.data?.current_month);
+  const yearSales = gst.data?.months.reduce((s, m) => s + apiPaise(m.sales_taxable) + apiPaise(m.sales_gst), 0);
 
   const steps = [
     { done: true, text: "Login and business details are set up" },
@@ -110,7 +114,7 @@ export function DashboardPage() {
 
       <PaymentReminder bills={payments.data?.due_bills ?? []} />
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Tile
           label="This month's sales"
           value={stats.data ? `₹${rupees(apiPaise(stats.data.month_total))}` : undefined}
@@ -119,6 +123,24 @@ export function DashboardPage() {
               ? `${stats.data.month_count} bill${stats.data.month_count === 1 ? "" : "s"} in ${stats.data.month_label}`
               : "Loading…"
           }
+        />
+        <Tile
+          label="Sales this year"
+          value={yearSales !== undefined ? `₹${rupees(yearSales)}` : undefined}
+          note={gst.data ? `April ${gst.data.fy} onwards, GST included` : "Loading…"}
+          to="/reports/customers"
+        />
+        <Tile
+          label={gstMonth ? `GST to pay · ${gstMonth.label}` : "GST to pay"}
+          value={gstMonth ? `₹${rupees(apiPaise(gstMonth.payable))}` : undefined}
+          note={
+            gstMonth
+              ? apiPaise(gstMonth.credit_carried)
+                ? `So far; ₹${rupees(apiPaise(gstMonth.credit_carried))} credit to carry`
+                : "So far this month, after purchase credit"
+              : "Loading…"
+          }
+          to="/gst"
         />
         <Tile
           label="Unpaid bills"

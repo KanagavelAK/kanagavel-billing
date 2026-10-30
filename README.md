@@ -48,6 +48,16 @@ GST rate; if the paper bill shows different amounts (mixed rates, rounding), typ
 Attach the scan (saved as `<year>\Purchase Bills\<Supplier>\<bill no>-<Supplier>.pdf`) and
 record what you paid. The top of the page shows what is still owed to each supplier.
 
+## GST and reports
+
+**GST** (left menu): for each month, GST collected on sales bills minus GST paid on purchase
+bills; credit left over is carried to the next month. It is a guide from the bills in the app;
+the accountant's GSTR-3B return is the final figure.
+
+**Reports**: sales and purchase registers for a year, a month or any dates (search, and
+**Download for Excel (.csv)** for the accountant), and customers / suppliers ranked by amount
+with what they owe and how many days they take to pay. Click a name for its full history.
+
 ## Email (Gmail)
 
 Signed bills (each to its own company's manager email) and "forgot password" links are sent

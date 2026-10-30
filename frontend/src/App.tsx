@@ -22,6 +22,14 @@ import { PaymentsPage } from "./features/payments/PaymentsPage";
 import { PurchaseEditPage } from "./features/purchases/PurchaseEditPage";
 import { PurchaseListPage } from "./features/purchases/PurchaseListPage";
 import { PurchaseViewPage } from "./features/purchases/PurchaseViewPage";
+import { GstPage } from "./features/reports/GstPage";
+import {
+  PartyHistoryPage,
+  PartyReport,
+  PurchaseRegister,
+  ReportsLayout,
+  SalesRegister,
+} from "./features/reports/ReportsPage";
 import { SetupPage } from "./features/setup/SetupPage";
 import { errorMessage } from "./lib/api";
 
@@ -72,6 +80,16 @@ export function App() {
             <Route path="companies/:id" element={<PartyEditPage kind="companies" />} />
             <Route path="suppliers" element={<PartyListPage kind="suppliers" />} />
             <Route path="suppliers/:id" element={<PartyEditPage kind="suppliers" />} />
+            <Route path="gst" element={<GstPage />} />
+            <Route path="reports" element={<ReportsLayout />}>
+              <Route index element={<Navigate to="sales" replace />} />
+              <Route path="sales" element={<SalesRegister />} />
+              <Route path="purchases" element={<PurchaseRegister />} />
+              <Route path="customers" element={<PartyReport side="customers" />} />
+              <Route path="suppliers" element={<PartyReport side="suppliers" />} />
+            </Route>
+            <Route path="reports/customers/:id" element={<PartyHistoryPage side="customers" />} />
+            <Route path="reports/suppliers/:id" element={<PartyHistoryPage side="suppliers" />} />
             <Route path="gmail" element={<GmailPage />} />
             <Route path="settings" element={<SettingsLayout />}>
               <Route index element={<BusinessSettings />} />

@@ -1,4 +1,4 @@
-import { ArrowLeft, Trash2 } from "lucide-react";
+import { ArrowLeft, ChartColumn, Trash2 } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router";
 
 import { PageHeader } from "../../components/AppLayout";
@@ -51,7 +51,19 @@ export function PartyEditPage({ kind }: { kind: PartyKind }) {
       >
         <ArrowLeft className="size-4" /> {text.title}
       </Link>
-      <PageHeader title={party.data ? party.data.name : text.addLabel} />
+      <PageHeader
+        title={party.data ? party.data.name : text.addLabel}
+        action={
+          party.data && (
+            <Link
+              to={`/reports/${kind === "companies" ? "customers" : "suppliers"}/${party.data.id}`}
+              className={buttonClasses("secondary")}
+            >
+              <ChartColumn className="size-4" aria-hidden /> Bills &amp; history
+            </Link>
+          )
+        }
+      />
 
       <Card>
         <PartyForm

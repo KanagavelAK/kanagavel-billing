@@ -32,8 +32,8 @@ const NAV: NavItem[] = [
   { to: "/payments", label: "Payments", icon: Wallet, ready: true },
   { to: "/purchases", label: "Purchase bills", icon: ShoppingCart, ready: true },
   { to: "/suppliers", label: "Suppliers", icon: Truck, ready: true },
-  { to: "/gst", label: "GST", icon: Landmark, ready: false },
-  { to: "/reports", label: "Reports", icon: ChartColumn, ready: false },
+  { to: "/gst", label: "GST", icon: Landmark, ready: true },
+  { to: "/reports", label: "Reports", icon: ChartColumn, ready: true },
   { to: "/gmail", label: "Gmail", icon: Mail, ready: true },
   { to: "/settings", label: "Settings", icon: Settings, ready: true },
 ];
