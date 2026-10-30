@@ -77,22 +77,24 @@ export function useExcelPreview(billId: number, enabled: boolean) {
 const HEADER_W = 40;
 const HEADER_H = 20;
 const PAGE_MARGIN = 28; // white margin around the printed-page view
-const GRID = "1px solid #d9d9d9";
+const GRID_COLOR = "#d4d4d4";
+const FONT_STACK = "Calibri, Carlito, Arial, sans-serif";
 
-const BORDER: Record<string, string> = {
-  thin: "1px solid",
-  hair: "1px solid",
-  dotted: "1px dotted",
-  dashed: "1px dashed",
-  dashDot: "1px dashed",
-  dashDotDot: "1px dashed",
-  medium: "2px solid",
-  mediumDashed: "2px dashed",
-  mediumDashDot: "2px dashed",
-  mediumDashDotDot: "2px dashed",
-  slantDashDot: "2px dashed",
-  thick: "3px solid",
-  double: "3px double",
+/** Excel border style -> [line width in px, CSS style]. */
+const BORDER: Record<string, [number, string]> = {
+  hair: [1, "solid"],
+  thin: [1, "solid"],
+  dotted: [1, "dotted"],
+  dashed: [1, "dashed"],
+  dashDot: [1, "dashed"],
+  dashDotDot: [1, "dashed"],
+  medium: [2, "solid"],
+  mediumDashed: [2, "dashed"],
+  mediumDashDot: [2, "dashed"],
+  mediumDashDotDot: [2, "dashed"],
+  slantDashDot: [2, "dashed"],
+  thick: [3, "solid"],
+  double: [3, "double"],
 };
 
 function columnName(index: number) {
@@ -109,26 +111,35 @@ function columnIndex(name: string) {
 
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 
-function border(side: Side | undefined, grid: boolean) {
-  if (side) return `${BORDER[side[0]] ?? "1px solid"} ${side[1]}`;
-  return grid ? GRID : "none";
+/** Start of each column/row in pixels, plus the total at the end. */
+function edges(sizes: number[]) {
+  const out = [0];
+  for (const size of sizes) out.push(out[out.length - 1] + size);
+  return out;
 }
 
+/**
+ * Drawn in layers like Excel: gridlines, then cells (whose text hides the gridlines under
+ * it), then real borders on top, then shapes and pictures. Every cell is placed at its
+ * exact pixel position, so thick borders never push rows down.
+ */
 function Sheet({ data, excel }: { data: SheetPreview; excel: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const grid = excel && data.gridlines;
   const firstCol = columnIndex(data.first_col);
+  const ox = excel ? HEADER_W : 0;
+  const oy = excel ? HEADER_H : 0;
+  const xs = useMemo(() => edges(data.cols), [data]);
+  const ys = useMemo(() => edges(data.rows), [data]);
 
-  const { byPos, covered } = useMemo(() => {
-    const byPos = new Map<string, SheetCell>();
-    const covered = new Set<string>();
+  const filled = useMemo(() => {
+    const taken = new Set<string>();
     for (const cell of data.cells) {
-      byPos.set(`${cell.r}:${cell.c}`, cell);
       for (let r = cell.r; r < cell.r + (cell.rowspan ?? 1); r++)
         for (let c = cell.c; c < cell.c + (cell.colspan ?? 1); c++)
-          if (r !== cell.r || c !== cell.c) covered.add(`${r}:${c}`);
+          if (cell.text || r !== cell.r || c !== cell.c) taken.add(`${r}:${c}`);
     }
-    return { byPos, covered };
+    return taken;
   }, [data]);
 
   // Excel shrinks "shrink to fit" text and shows #### for numbers that don't fit.
@@ -140,143 +151,157 @@ function Sheet({ data, excel }: { data: SheetPreview; excel: boolean }) {
       if (!text) continue;
       text.style.fontSize = "";
       box.removeAttribute("data-overflow");
-      const room = box.clientWidth;
-      if (text.scrollWidth <= room || room === 0) continue;
+      const room = box.clientWidth - 4;
+      if (text.scrollWidth <= room || room <= 0) continue;
       if (box.dataset.fit === "shrink") text.style.fontSize = `${(100 * room) / text.scrollWidth}%`;
       else box.setAttribute("data-overflow", "");
     }
-    // Text running over empty cells hides the gridlines under it (but not real borders).
-    for (const td of root.querySelectorAll<HTMLElement>("td[data-hidden-grid]")) {
-      td.style.borderLeftColor = td.style.borderRightColor = "";
-      td.removeAttribute("data-hidden-grid");
-    }
-    if (!grid) return;
-    for (const box of root.querySelectorAll<HTMLElement>("[data-run]")) {
-      const text = box.firstElementChild as HTMLElement | null;
-      let cell = box.parentElement;
-      if (!text || !cell) continue;
-      const end = text.getBoundingClientRect().right;
-      for (let next = cell.nextElementSibling as HTMLElement | null; next; next = next.nextElementSibling as HTMLElement | null) {
-        if (next.getBoundingClientRect().left >= end - 1) break;
-        if (cell.dataset.rb || next.dataset.lb) break;
-        cell.style.borderRightColor = "transparent";
-        next.style.borderLeftColor = "transparent";
-        cell.setAttribute("data-hidden-grid", "");
-        next.setAttribute("data-hidden-grid", "");
-        cell = next;
-      }
-    }
-  }, [data, excel, grid]);
+  }, [data, excel]);
 
-  // How far left-aligned text may run over empty cells to its right (as in Excel).
-  const overflowRoom = (cell: SheetCell) => {
-    let room = data.cols[cell.c];
-    for (let c = cell.c + 1; c < data.cols.length; c++) {
-      const key = `${cell.r}:${c}`;
-      if (covered.has(key) || byPos.get(key)?.text) break;
-      room += data.cols[c];
-    }
-    return room;
+  /** Right edge that left-aligned text may run to: over empty cells, as in Excel. */
+  const runEnd = (cell: SheetCell) => {
+    let c = cell.c + 1;
+    while (c < data.cols.length && !filled.has(`${cell.r}:${c}`)) c++;
+    return xs[c];
   };
 
-  const width = sum(data.cols) + (excel ? HEADER_W : 0);
-  const height = sum(data.rows) + (excel ? HEADER_H : 0);
+  const width = xs[xs.length - 1] + ox;
+  const height = ys[ys.length - 1] + oy;
+
+  const lines: React.ReactNode[] = [];
+  const line = (key: string, side: Side, x1: number, y1: number, x2: number, y2: number) => {
+    const [w, style] = BORDER[side[0]] ?? [1, "solid"];
+    const before = Math.ceil(w / 2); // centred on Excel's grid line (last pixel of the cell)
+    const horizontal = y1 === y2;
+    lines.push(
+      <div
+        key={key}
+        style={{
+          position: "absolute",
+          left: ox + (horizontal ? x1 - before : x1 - before),
+          top: oy + (horizontal ? y1 - before : y1 - before),
+          width: horizontal ? x2 - x1 + w : 0,
+          height: horizontal ? 0 : y2 - y1 + w,
+          [horizontal ? "borderTop" : "borderLeft"]: `${w}px ${style} ${side[1]}`,
+        }}
+      />,
+    );
+  };
 
   return (
-    <div ref={ref} className="relative bg-white" style={{ width, height }}>
-      <table
-        className="absolute top-0 left-0 border-collapse"
-        style={{ tableLayout: "fixed", width, fontFamily: "Calibri, Carlito, Arial, sans-serif" }}
-      >
-        <colgroup>
-          {excel && <col style={{ width: HEADER_W }} />}
-          {data.cols.map((w, i) => (
-            <col key={i} style={{ width: w }} />
-          ))}
-        </colgroup>
-        <tbody>
-          {excel && (
-            <tr style={{ height: HEADER_H }}>
-              <td className="excel-head" />
-              {data.cols.map((w, i) => (
-                <td key={i} className="excel-head text-center">
-                  {w > 0 ? columnName(firstCol + i) : ""}
-                </td>
-              ))}
-            </tr>
+    <div
+      ref={ref}
+      className="relative overflow-hidden bg-white"
+      style={{ width, height, fontFamily: FONT_STACK, color: "#000" }}
+    >
+      {/* gridlines: the last pixel of every column and row */}
+      {grid &&
+        xs.slice(1).map((x, i) => (
+          <div key={`gx${i}`} className="absolute" style={{ left: ox + x - 1, top: oy, width: 1, height: height - oy, background: GRID_COLOR }} />
+        ))}
+      {grid &&
+        ys.slice(1).map((y, i) => (
+          <div key={`gy${i}`} className="absolute" style={{ left: ox, top: oy + y - 1, width: width - ox, height: 1, background: GRID_COLOR }} />
+        ))}
+
+      {/* cells */}
+      {data.cells.map((cell) => {
+        const s = cell.style;
+        const x = xs[cell.c];
+        const y = ys[cell.r];
+        const w = xs[cell.c + (cell.colspan ?? 1)] - x;
+        const h = ys[cell.r + (cell.rowspan ?? 1)] - y;
+        if (w <= 0 || h <= 0) return null; // hidden rows/columns (e.g. rows 50-54 of the bill)
+        const merged = (cell.colspan ?? 1) > 1 || (cell.rowspan ?? 1) > 1;
+        const runs = !!cell.text && !s.wrap && !s.shrink && cell.kind === "s" && s.h === "left" && !merged;
+        const fit = cell.kind === "n" || cell.kind === "d" ? (s.shrink ? "shrink" : "hash") : s.shrink ? "shrink" : undefined;
+        const boxWidth = runs ? runEnd(cell) - x : w;
+        // A merged area hides the gridlines inside it (but keeps its own outer edge).
+        const background = s.fill ?? (merged && grid ? "#fff" : undefined);
+        return (
+          <div
+            key={`${cell.r}:${cell.c}`}
+            data-fit={fit}
+            className="excel-cell absolute flex"
+            style={{
+              left: ox + x,
+              top: oy + y,
+              width: boxWidth - (background && !runs ? 1 : 0),
+              height: h - 1,
+              background,
+              overflow: "hidden",
+              alignItems: s.v === "top" ? "flex-start" : s.v === "middle" ? "center" : "flex-end",
+              justifyContent: s.h === "center" ? "center" : s.h === "right" ? "flex-end" : "flex-start",
+              textAlign: s.h === "center" ? "center" : s.h === "right" ? "right" : s.h === "justify" ? "justify" : "left",
+              padding: `0 2px 1px ${2 + (s.indent ?? 0) * 9}px`,
+              whiteSpace: s.wrap ? "pre-wrap" : "pre",
+              fontFamily: `"${s.font}", ${FONT_STACK}`,
+              fontSize: `${s.size}pt`,
+              fontWeight: s.bold ? 700 : 400,
+              fontStyle: s.italic ? "italic" : undefined,
+              textDecoration: [s.underline && "underline", s.strike && "line-through"].filter(Boolean).join(" ") || undefined,
+              color: s.color,
+              lineHeight: 1.2,
+            }}
+          >
+            {/* text hides the gridlines it runs over */}
+            <span
+              style={{
+                display: "flex",
+                alignSelf: "stretch",
+                width: s.wrap ? "100%" : undefined,
+                justifyContent: s.h === "center" ? "center" : s.h === "right" ? "flex-end" : "flex-start",
+                alignItems: s.v === "top" ? "flex-start" : s.v === "middle" ? "center" : "flex-end",
+                background: grid && cell.text && !s.fill ? "#fff" : undefined,
+              }}
+            >
+              {cell.text}
+            </span>
+            {fit === "hash" && <span className="excel-hash">{"#".repeat(40)}</span>}
+          </div>
+        );
+      })}
+
+      {/* real borders, on top of text like in Excel */}
+      {data.cells.map((cell) => {
+        const b = cell.borders;
+        if (!b) return null;
+        const x1 = xs[cell.c];
+        const y1 = ys[cell.r];
+        const x2 = xs[cell.c + (cell.colspan ?? 1)];
+        const y2 = ys[cell.r + (cell.rowspan ?? 1)];
+        const k = `${cell.r}:${cell.c}`;
+        if (b.top) line(`t${k}`, b.top, x1, y1, x2, y1);
+        if (b.bottom) line(`b${k}`, b.bottom, x1, y2, x2, y2);
+        if (b.left) line(`l${k}`, b.left, x1, y1, x1, y2);
+        if (b.right) line(`r${k}`, b.right, x2, y1, x2, y2);
+        return null;
+      })}
+      {lines}
+
+      {/* column letters and row numbers */}
+      {excel && (
+        <>
+          <div className="excel-head absolute" style={{ left: 0, top: 0, width: HEADER_W, height: HEADER_H }} />
+          {data.cols.map((w, i) =>
+            w > 0 ? (
+              <div key={`hc${i}`} className="excel-head absolute flex items-center justify-center" style={{ left: ox + xs[i], top: 0, width: w, height: HEADER_H }}>
+                {columnName(firstCol + i)}
+              </div>
+            ) : null,
           )}
-          {data.rows.map((h, r) => (
-            <tr key={r} style={{ height: h }}>
-              {excel && <td className="excel-head text-center">{h > 0 ? data.first_row + r : ""}</td>}
-              {data.cols.map((_, c) => {
-                const key = `${r}:${c}`;
-                if (covered.has(key)) return null;
-                const cell = byPos.get(key);
-                if (!cell) return <td key={c} style={{ border: grid ? GRID : "none", padding: 0 }} />;
-                const s = cell.style;
-                const rowspan = cell.rowspan ?? 1;
-                const colspan = cell.colspan ?? 1;
-                const boxHeight = sum(data.rows.slice(r, r + rowspan));
-                const boxWidth = sum(data.cols.slice(c, c + colspan));
-                const runs = !!cell.text && !s.wrap && !s.shrink && cell.kind === "s" && s.h === "left" && colspan === 1;
-                const fit = cell.kind === "n" || cell.kind === "d" ? (s.shrink ? "shrink" : "hash") : s.shrink ? "shrink" : undefined;
-                const tdStyle: CSSProperties = {
-                  padding: 0,
-                  borderTop: border(cell.borders?.top, grid),
-                  borderLeft: border(cell.borders?.left, grid),
-                  borderBottom: border(cell.borders?.bottom, grid),
-                  borderRight: border(cell.borders?.right, grid),
-                  background: s.fill,
-                  overflow: runs ? "visible" : "hidden",
-                };
-                const boxStyle: CSSProperties = {
-                  height: boxHeight - 1,
-                  width: runs ? overflowRoom(cell) - 4 : boxWidth - 4,
-                  display: "flex",
-                  alignItems: s.v === "top" ? "flex-start" : s.v === "middle" ? "center" : "flex-end",
-                  justifyContent: s.h === "center" ? "center" : s.h === "right" ? "flex-end" : "flex-start",
-                  textAlign: s.h === "center" ? "center" : s.h === "right" ? "right" : s.h === "justify" ? "justify" : "left",
-                  padding: `0 2px 0 ${2 + (s.indent ?? 0) * 9}px`,
-                  overflow: "hidden",
-                  whiteSpace: s.wrap ? "pre-wrap" : "pre",
-                  fontFamily: `"${s.font}", Calibri, Carlito, Arial, sans-serif`,
-                  fontSize: `${s.size}pt`,
-                  fontWeight: s.bold ? 700 : 400,
-                  fontStyle: s.italic ? "italic" : undefined,
-                  textDecoration: [s.underline && "underline", s.strike && "line-through"].filter(Boolean).join(" ") || undefined,
-                  color: s.color ?? "#000",
-                  lineHeight: 1.2,
-                  position: runs ? "relative" : undefined,
-                };
-                return (
-                  <td
-                    key={c}
-                    rowSpan={rowspan > 1 ? rowspan : undefined}
-                    colSpan={colspan > 1 ? colspan : undefined}
-                    style={tdStyle}
-                    data-lb={cell.borders?.left ? "1" : undefined}
-                    data-rb={cell.borders?.right ? "1" : undefined}
-                  >
-                    <div style={boxStyle} data-fit={fit} data-run={runs ? "1" : undefined} className="excel-cell">
-                      <span>{cell.text}</span>
-                      {fit === "hash" && <span className="excel-hash">{"#".repeat(40)}</span>}
-                    </div>
-                  </td>
-                );
-              })}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+          {data.rows.map((h, i) =>
+            h > 0 ? (
+              <div key={`hr${i}`} className="excel-head absolute flex items-center justify-center" style={{ left: 0, top: oy + ys[i], width: HEADER_W, height: h }}>
+                {data.first_row + i}
+              </div>
+            ) : null,
+          )}
+        </>
+      )}
 
       {data.drawings.map((d, i) => {
-        const pos: CSSProperties = {
-          position: "absolute",
-          left: d.x + (excel ? HEADER_W : 0),
-          top: d.y + (excel ? HEADER_H : 0),
-          width: d.w,
-          height: d.h,
-        };
+        const pos: CSSProperties = { position: "absolute", left: ox + d.x, top: oy + d.y, width: d.w, height: d.h };
         if (d.kind === "picture") return <img key={i} src={d.src} alt="" style={pos} />;
         return (
           <div
@@ -287,7 +312,6 @@ function Sheet({ data, excel }: { data: SheetPreview; excel: boolean }) {
               background: d.fill ?? undefined,
               border: d.border ? `1px solid ${d.border}` : undefined,
               textAlign: d.align === "ctr" ? "center" : d.align === "r" ? "right" : "left",
-              fontFamily: "Calibri, Carlito, Arial, sans-serif",
               fontSize: `${d.size}pt`,
               fontWeight: d.bold ? 700 : 400,
               color: d.color ?? "#000",

@@ -27,7 +27,9 @@ body {
 /* Excel preview (features/bills/ExcelPreview.tsx) */
 .excel-head {
   background: #f3f3f3;
-  border: 1px solid #c8c8c8;
+  border-right: 1px solid #c8c8c8;
+  border-bottom: 1px solid #c8c8c8;
+  box-sizing: border-box;
   color: #444;
   font: 11px "Segoe UI", system-ui, sans-serif;
   padding: 0;

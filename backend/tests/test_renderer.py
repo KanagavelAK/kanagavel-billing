@@ -174,6 +174,7 @@ _ORIGINALS = sorted(Path(__file__).resolve().parents[2].glob("*.xlsx"))
 # Cells the template changes on purpose (see scripts/build_master_template.py).
 _INTENDED = {f"{col}{r}" for r in range(23, 34) for col in "ABCDEFGHIJKLMNOP"}
 _INTENDED |= {f"{col}35" for col in "IJKLMNOP"} | {"I38", "J38", "K38"}
+_INTENDED |= {"B14", "J14"}  # stray one-row borders removed (they crossed the address)
 
 
 @pytest.mark.skipif(not _ORIGINALS, reason="original bill not available")

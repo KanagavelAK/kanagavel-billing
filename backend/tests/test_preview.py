@@ -39,7 +39,7 @@ def test_generated_bill(tmp_path: Path) -> None:
     sheet = sheet_preview(path)
 
     assert (len(sheet["cols"]), len(sheet["rows"])) == (16, 61)  # print area A1:P61
-    assert sheet["cols"][1] == 129  # column B: 17.86 characters wide
+    assert sheet["cols"][1] == 125  # column B: stored width 17.86, as Excel shows it
     cells = {(c["r"], c["c"]): c for c in sheet["cells"]}
     title = cells[(0, 0)]
     assert (title["text"], title["colspan"]) == ("TAX INVOICE", 16)

@@ -11,6 +11,7 @@ Changes made on purpose:
 - "Sub total" moves from row 29 to row 35 (with its top border), below the 12 item rows.
 - Row 38 gets the row-37 tax style so CGST + SGST can print on two lines.
 - Sheet2, the cell comment and hyperlinks are removed (not visible on the printed bill).
+- Stray one-row left borders on B14 and J14 are removed (they cut through the address).
 """
 
 import re
@@ -20,6 +21,7 @@ from copy import copy
 from pathlib import Path
 
 from openpyxl import load_workbook
+from openpyxl.styles.borders import Side
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.excel import layout  # noqa: E402
@@ -28,6 +30,7 @@ ITEM_LAST_ROW = layout.ITEM_FIRST_ROW + layout.MAX_ITEMS - 1  # 33
 OLD_SUBTOTAL_ROW, NEW_SUBTOTAL_ROW = 29, 35
 TAX_ROWS = (37, 38)
 TOTAL_ROW = 40
+STRAY_BORDERS = ("B14", "J14")  # left border on one address row only, crossing the text
 BODY_ROWS = range(21, 42)  # the bordered item/total area
 
 # (cell, pattern, replacement). Patterns match labels only, never real values.
@@ -80,6 +83,12 @@ def copy_style(src, dst) -> None:
     dst.protection = copy(src.protection)
 
 
+def remove_left_border(cell) -> None:
+    border = copy(cell.border)
+    border.left = Side()
+    cell.border = border
+
+
 def build(original: Path, out_dir: Path) -> None:
     wb = load_workbook(original)
     ws = wb[layout.SHEET]
@@ -118,6 +127,9 @@ def build(original: Path, out_dir: Path) -> None:
 
     for coord, value in FIXED_VALUES.items():
         ws[coord].value = value
+
+    for coord in STRAY_BORDERS:
+        remove_left_border(ws[coord])
 
     for row in ws.iter_rows():
         for cell in row:

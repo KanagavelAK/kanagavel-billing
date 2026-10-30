@@ -75,9 +75,18 @@ def _color(color: Color | None) -> str | None:
     return "#" + _tint(value.upper(), float(color.tint or 0))
 
 
+MAX_DIGIT_PX = 7  # widest digit of Calibri 11 at 100% zoom
+
+
 def _col_px(width: float) -> int:
-    """Excel column width (characters of Calibri 11) to screen pixels."""
-    return 0 if width <= 0 else int(width * 7 + 5)
+    """Stored Excel column width to screen pixels, as Excel itself converts it.
+
+    The stored width already includes the cell padding (Excel shows 9.140625 as "8.43,
+    64 pixels"), so no padding is added here.
+    """
+    if width <= 0:
+        return 0
+    return int((256 * width + int(128 / MAX_DIGIT_PX)) / 256 * MAX_DIGIT_PX)
 
 
 def _row_px(points: float) -> int:
