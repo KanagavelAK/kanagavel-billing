@@ -139,6 +139,7 @@ const TABS = [
   { to: "/settings", label: "Business" },
   { to: "/settings/account", label: "Login & password" },
   { to: "/settings/materials", label: "Materials" },
+  { to: "/settings/backups", label: "Backups" },
 ];
 
 /** Settings page with tabs; each tab is its own route (see App.tsx). */

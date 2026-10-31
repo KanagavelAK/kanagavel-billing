@@ -2,7 +2,7 @@ import { BellRing, CircleCheck } from "lucide-react";
 import { Link } from "react-router";
 
 import { PageHeader } from "../../components/AppLayout";
-import { Card } from "../../components/ui";
+import { Alert, Card } from "../../components/ui";
 import { useBillStats } from "../bills/api";
 import { apiPaise, fyOf, rupees, todayIso } from "../bills/calc";
 import { useBusiness } from "../business/api";
@@ -10,6 +10,7 @@ import { useMaterials } from "../materials/api";
 import { useParties } from "../parties/api";
 import { usePaymentSummary, type OpenBill } from "../payments/api";
 import { PaymentBadge } from "../payments/PaymentBadge";
+import { useBackups } from "../backup/api";
 import { useOwed } from "../purchases/api";
 import { useGstYear } from "../reports/api";
 
@@ -89,6 +90,10 @@ export function DashboardPage() {
   const stats = useBillStats();
   const payments = usePaymentSummary();
   const owed = useOwed();
+  const backups = useBackups();
+  const lastBackup = backups.data?.backups[0]?.created_at;
+  const backupStale =
+    backups.data !== undefined && (!lastBackup || Date.now() - new Date(lastBackup).getTime() > 3 * 86_400_000);
   const gst = useGstYear(fyOf(todayIso()));
   const gstMonth = gst.data?.months.find((m) => m.month === gst.data?.current_month);
   const yearSales = gst.data?.months.reduce((s, m) => s + apiPaise(m.sales_taxable) + apiPaise(m.sales_gst), 0);
@@ -113,6 +118,20 @@ export function DashboardPage() {
       />
 
       <PaymentReminder bills={payments.data?.due_bills ?? []} />
+
+      {backupStale && (
+        <div className="mb-6">
+          <Alert tone="error">
+            {lastBackup
+              ? `The last backup was on ${new Date(lastBackup).toLocaleDateString("en-IN", { dateStyle: "medium" })}. `
+              : "There is no backup yet. "}
+            <Link to="/settings/backups" className="font-medium underline">
+              Back up now
+            </Link>{" "}
+            — and check the backup drive is connected.
+          </Alert>
+        </div>
+      )}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Tile

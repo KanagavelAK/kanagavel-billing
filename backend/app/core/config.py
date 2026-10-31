@@ -20,6 +20,10 @@ class Settings(BaseSettings):
     # HOST_DATA_DIR (e.g. D:/KanagavelData), which is only used to show paths to the user.
     data_dir: Path = Path(__file__).resolve().parents[3] / "output" / "data"
     host_data_dir: str = ""
+    # Backup zips. In Docker this is /backups, mounted from HOST_BACKUP_DIR.
+    backup_dir: Path = Path(__file__).resolve().parents[3] / "output" / "backups"
+    host_backup_dir: str = ""
+    auto_backup: bool = True  # one backup a day while the app runs (off in tests)
     timezone: str = "Asia/Kolkata"
 
     cookie_secure: bool = False

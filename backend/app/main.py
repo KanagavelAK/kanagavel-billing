@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -10,6 +11,8 @@ from sqlalchemy.orm import Session
 
 from app.auth.deps import current_user
 from app.auth.router import router as auth_router
+from app.backup.router import daily_backups
+from app.backup.router import router as backups_router
 from app.billing.states import STATES
 from app.bills.router import router as bills_router
 from app.bills.sending import router as bill_sending_router
@@ -33,7 +36,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # Bills saved before the template fix still have a line through the address.
     settings = app.dependency_overrides.get(get_settings, get_settings)()  # tests use a temp dir
     repair_saved_bills(settings.data_dir)
+    daily = asyncio.create_task(daily_backups(settings)) if settings.auto_backup else None
     yield
+    if daily:
+        daily.cancel()
 
 
 app = FastAPI(
@@ -73,6 +79,7 @@ app.include_router(bills_router)
 app.include_router(payments_router)
 app.include_router(purchases_router)
 app.include_router(reports_router)
+app.include_router(backups_router)
 app.include_router(bill_sending_router)
 app.include_router(email_settings_router)
 app.include_router(sent_emails_router)

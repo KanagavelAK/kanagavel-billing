@@ -22,6 +22,7 @@ export function LoginPage() {
   const location = useLocation();
   const from = (location.state as { from?: string } | null)?.from ?? "/";
   const passwordWasReset = (location.state as { reset?: boolean } | null)?.reset;
+  const notice = (location.state as { notice?: string } | null)?.notice; // e.g. after a restore
 
   const { register, handleSubmit, formState } = useForm<Values>({
     resolver: zodResolver(schema),
@@ -44,6 +45,7 @@ export function LoginPage() {
         {passwordWasReset && (
           <Alert tone="success">Password changed. Log in with your new password.</Alert>
         )}
+        {notice && <Alert tone="success">{notice}</Alert>}
         {login.isError && <Alert tone="error">{errorMessage(login.error)}</Alert>}
         <TextField
           label="Username"

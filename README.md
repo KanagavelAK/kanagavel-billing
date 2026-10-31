@@ -70,6 +70,25 @@ from a normal Gmail account:
 
 (Setting `SMTP_USERNAME` / `SMTP_PASSWORD` in `.env` also works; the Gmail page wins.)
 
+## Backups
+
+**Settings → Backups.** Each backup is one `.zip` with everything: the database and every
+bill file and scan. The app makes one by itself every day while it runs, and **Back up now**
+makes one at any time. They go to `HOST_BACKUP_DIR` (default `D:\KanagavelBackups`; set a
+second drive in `.env` for safety) and the newest 30 are kept. Now and then, **Download** one
+to a pen drive. The dashboard warns if there has been no backup for 3 days.
+
+**Restore** puts the whole app back to the moment of that backup (asks for your password).
+A backup of the current state is made first, so a restore can be undone. After a restore,
+log in with the password from that time.
+
+**Moving to a new PC:** on the old PC, Settings → Backups → Download the newest backup. On the
+new PC, install the app (start.bat, setup), then Settings → Backups → **Add a backup file…**
+and Restore it.
+
+`update.bat` also saves a database copy (`before-update-*.dump`) before each update; the
+newest 10 are kept.
+
 ## If something goes wrong
 
 **First start fails with `Network unreachable (os error 101)`**: Docker hides IPv4 addresses

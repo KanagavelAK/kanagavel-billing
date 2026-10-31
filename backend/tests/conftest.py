@@ -114,6 +114,9 @@ def settings(tmp_path: Path) -> Settings:
         smtp_password="app-password",
         data_dir=tmp_path / "data",
         host_data_dir="D:/KanagavelData",
+        backup_dir=tmp_path / "backups",
+        host_backup_dir="D:/KanagavelBackups",
+        auto_backup=False,
     )
 
 

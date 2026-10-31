@@ -11,3 +11,8 @@ def utcnow() -> datetime:
 def local_today(timezone: str) -> date:
     """Today's date in the business's time zone (India)."""
     return utcnow().astimezone(ZoneInfo(timezone)).date()
+
+
+def local_now(timezone: str) -> datetime:
+    """Now, on the business's clock (India), e.g. for backup file names."""
+    return utcnow().astimezone(ZoneInfo(timezone))

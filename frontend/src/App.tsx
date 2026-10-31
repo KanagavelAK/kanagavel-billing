@@ -12,6 +12,7 @@ import { BillEditPage } from "./features/bills/BillEditPage";
 import { BillListPage } from "./features/bills/BillListPage";
 import { BillViewPage } from "./features/bills/BillViewPage";
 import { DashboardPage } from "./features/dashboard/DashboardPage";
+import { BackupsSettings } from "./features/backup/BackupsPage";
 import { MaterialsSettings } from "./features/materials/MaterialsSettings";
 import { PartyEditPage } from "./features/parties/PartyEditPage";
 import { PartyListPage } from "./features/parties/PartyListPage";
@@ -95,6 +96,7 @@ export function App() {
               <Route index element={<BusinessSettings />} />
               <Route path="account" element={<AccountSettings />} />
               <Route path="materials" element={<MaterialsSettings />} />
+              <Route path="backups" element={<BackupsSettings />} />
               {/* Gmail used to be a Settings tab; keep old links working. */}
               <Route path="email" element={<Navigate to="/gmail" replace />} />
             </Route>

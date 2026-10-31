@@ -237,4 +237,6 @@ function Save-DatabaseDump([string]$Label) {
     if ($LASTEXITCODE -ne 0) { Stop-WithError 'Could not save the database backup. Nothing was changed.' }
     docker compose exec -T db rm -f /tmp/app.dump | Out-Null
     Write-Host "Database backed up to $target"
+    # Keep the newest 10 of these; the app's own daily backups are kept separately.
+    Get-ChildItem $backupDir -Filter "$Label-*.dump" | Sort-Object Name -Descending | Select-Object -Skip 10 | Remove-Item -ErrorAction SilentlyContinue
 }
