@@ -7,8 +7,6 @@ import {
   LogOut,
   Mail,
   Menu,
-  PanelLeftClose,
-  PanelLeftOpen,
   Plus,
   Settings,
   ShoppingCart,
@@ -72,11 +70,13 @@ const TABS: NavItem[] = [
 
 const COLLAPSED_KEY = "kanagavel.sidebar-collapsed";
 
-function readCollapsed() {
+/** true / false once the logo was clicked; null = automatic (icons on tablets, names on big screens). */
+function readCollapsed(): boolean | null {
   try {
-    return localStorage.getItem(COLLAPSED_KEY) === "1";
+    const saved = localStorage.getItem(COLLAPSED_KEY);
+    return saved === "1" ? true : saved === "0" ? false : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -108,7 +108,7 @@ function NavLinks({ labels, onNavigate }: { labels: "always" | "wide" | "never";
   const text = labels === "always" ? "" : labels === "wide" ? "hidden lg:inline" : "hidden";
   const heading = labels === "always" ? "" : labels === "wide" ? "hidden lg:block" : "hidden";
   return (
-    <nav className="flex-1 space-y-4 overflow-y-auto px-3 py-4" aria-label="Main">
+    <nav className="flex-1 space-y-3 overflow-y-auto px-3 py-3" aria-label="Main">
       {NAV.map((group, g) => (
         <div key={g}>
           {group.title && (
@@ -126,7 +126,7 @@ function NavLinks({ labels, onNavigate }: { labels: "always" | "wide" | "never";
                   onClick={onNavigate}
                   title={labels === "always" ? undefined : label}
                   className={({ isActive }) =>
-                    `relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-[15px] font-medium transition-colors ${
+                    `relative flex items-center gap-3 rounded-lg px-3 py-2 text-[15px] font-medium transition-colors ${
                       isActive ? "bg-brand-700 text-white" : "text-slate-700 hover:bg-slate-100 hover:text-slate-900"
                     }`
                   }
@@ -192,14 +192,36 @@ function NewButtons({ labels, onNavigate }: { labels: "always" | "wide" | "never
   );
 }
 
-function Brand({ labels }: { labels: "always" | "wide" | "never" }) {
+/** Logo and business name. With ``onToggle`` (sidebar), the logo opens and closes the menu. */
+function Brand({ labels, onToggle }: { labels: "always" | "wide" | "never"; onToggle?: () => void }) {
   const name = useBusinessName();
   const text = labels === "always" ? "" : labels === "wide" ? "hidden lg:block" : "hidden";
-  return (
-    <Link to="/" className="flex min-h-[68px] items-center gap-3 border-b border-slate-200 px-4 py-3" title={name}>
-      <Logo className="size-10" />
-      <span className={`line-clamp-2 text-[16px] leading-tight font-semibold text-slate-900 ${text}`}>{name}</span>
+  const nameLink = (
+    <Link to="/" className={`line-clamp-2 text-[16px] leading-tight font-semibold text-slate-900 ${text}`} title={name}>
+      {name}
     </Link>
+  );
+  if (!onToggle) {
+    return (
+      <Link to="/" className="flex min-h-[68px] items-center gap-3 border-b border-slate-200 px-4 py-3" title={name}>
+        <Logo className="size-10" />
+        <span className={`line-clamp-2 text-[16px] leading-tight font-semibold text-slate-900 ${text}`}>{name}</span>
+      </Link>
+    );
+  }
+  return (
+    <div className="flex min-h-[68px] items-center gap-3 border-b border-slate-200 px-4 py-3">
+      <button
+        type="button"
+        onClick={onToggle}
+        className="rounded-xl transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 active:scale-95"
+        title="Open or close the menu"
+        aria-label="Open or close the menu"
+      >
+        <Logo className="size-10" />
+      </button>
+      {nameLink}
+    </div>
   );
 }
 
@@ -259,7 +281,7 @@ export function AppLayout() {
   const [open, setOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const name = useBusinessName();
-  const labels = collapsed ? "never" : "wide";
+  const labels = collapsed === true ? "never" : collapsed === false ? "always" : "wide";
 
   useEffect(() => {
     document.title = name;
@@ -267,12 +289,13 @@ export function AppLayout() {
 
   const toggle = () =>
     setCollapsed((c) => {
+      const now = c ?? !window.matchMedia("(min-width: 1024px)").matches; // what is on screen
       try {
-        localStorage.setItem(COLLAPSED_KEY, c ? "0" : "1");
+        localStorage.setItem(COLLAPSED_KEY, now ? "0" : "1");
       } catch {
         // not remembered; fine
       }
-      return !c;
+      return !now;
     });
 
   return (
@@ -281,22 +304,13 @@ export function AppLayout() {
 
       {/* Tablet and up: an icon rail, with labels on large screens unless collapsed */}
       <aside
-        className={`hidden shrink-0 flex-col border-r border-slate-200 bg-white transition-[width] md:flex ${
-          collapsed ? "w-[76px]" : "w-[76px] lg:w-64"
+        className={`hidden shrink-0 flex-col border-r border-slate-200 bg-white md:flex ${
+          labels === "never" ? "w-[76px]" : labels === "always" ? "w-64" : "w-[76px] lg:w-64"
         }`}
       >
-        <Brand labels={labels} />
+        <Brand labels={labels} onToggle={toggle} />
         <NewButtons labels={labels} />
         <NavLinks labels={labels} />
-        <button
-          type="button"
-          onClick={toggle}
-          className="mx-3 hidden items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-500 hover:bg-slate-100 lg:flex"
-          title={collapsed ? "Show menu names" : "Hide menu names"}
-        >
-          {collapsed ? <PanelLeftOpen className="size-5" aria-hidden /> : <PanelLeftClose className="size-5" aria-hidden />}
-          <span className={collapsed ? "hidden" : ""}>Collapse menu</span>
-        </button>
         <Account labels={labels} />
       </aside>
 
