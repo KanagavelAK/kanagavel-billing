@@ -14,10 +14,23 @@ import { excelUrl } from "./api";
 
 type Side = [style: string, color: string];
 
+type Run = {
+  text: string;
+  font?: string;
+  size?: number;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  strike?: boolean;
+  color?: string;
+};
+
 type SheetCell = {
   r: number;
   c: number;
   text: string;
+  runs?: Run[]; // parts of the cell in different fonts (e.g. plain + bold)
+  note?: string; // a cell note: Excel marks the cell with a red corner
   kind: "s" | "n" | "b" | "d";
   rowspan?: number;
   colspan?: number;
@@ -56,6 +69,7 @@ type Drawing = { x: number; y: number; w: number; h: number } & (
 
 export type SheetPreview = {
   sheet: string;
+  sheets?: string[]; // every visible sheet tab, in order
   first_col: string;
   first_row: number;
   cols: number[];
@@ -156,6 +170,15 @@ function Sheet({ data, excel }: { data: SheetPreview; excel: boolean }) {
       if (box.dataset.fit === "shrink") text.style.fontSize = `${(100 * room) / text.scrollWidth}%`;
       else box.setAttribute("data-overflow", "");
     }
+    // Wrapped text taller than its cell: Excel shows it from the first line, whatever the
+    // vertical alignment (checked against Excel's own output).
+    for (const box of root.querySelectorAll<HTMLElement>("[data-wrap]")) {
+      const holder = box.firstElementChild as HTMLElement | null;
+      const text = holder?.firstElementChild as HTMLElement | null;
+      if (!holder || !text) continue;
+      holder.style.alignItems = holder.dataset.align ?? ""; // the cell's own vertical alignment
+      if (text.offsetHeight > box.clientHeight) holder.style.alignItems = "flex-start";
+    }
   }, [data, excel]);
 
   /** Right edge that left-aligned text may run to: over empty cells, as in Excel. */
@@ -222,6 +245,8 @@ function Sheet({ data, excel }: { data: SheetPreview; excel: boolean }) {
           <div
             key={`${cell.r}:${cell.c}`}
             data-fit={fit}
+            data-wrap={s.wrap ? "" : undefined}
+            title={cell.note || undefined}
             className="excel-cell absolute flex"
             style={{
               left: ox + x,
@@ -246,6 +271,7 @@ function Sheet({ data, excel }: { data: SheetPreview; excel: boolean }) {
           >
             {/* text hides the gridlines it runs over */}
             <span
+              data-align={s.v === "top" ? "flex-start" : s.v === "middle" ? "center" : "flex-end"}
               style={{
                 display: "flex",
                 alignSelf: "stretch",
@@ -255,9 +281,42 @@ function Sheet({ data, excel }: { data: SheetPreview; excel: boolean }) {
                 background: grid && cell.text && !s.fill ? "#fff" : undefined,
               }}
             >
-              {cell.text}
+              <span>
+                {cell.runs
+                  ? cell.runs.map((run, i) => (
+                      <span
+                        key={i}
+                        style={{
+                          fontFamily: run.font ? `"${run.font}", ${FONT_STACK}` : undefined,
+                          fontSize: run.size ? `${run.size}pt` : undefined,
+                          fontWeight: run.bold === undefined ? undefined : run.bold ? 700 : 400,
+                          fontStyle: run.italic === undefined ? undefined : run.italic ? "italic" : "normal",
+                          textDecoration:
+                            run.underline === undefined && run.strike === undefined
+                              ? undefined
+                              : [run.underline && "underline", run.strike && "line-through"].filter(Boolean).join(" ") || "none",
+                          color: run.color,
+                        }}
+                      >
+                        {run.text}
+                      </span>
+                    ))
+                  : cell.text}
+              </span>
             </span>
             {fit === "hash" && <span className="excel-hash">{"#".repeat(40)}</span>}
+            {cell.note !== undefined && (
+              <span
+                aria-hidden
+                style={{
+                  position: "absolute",
+                  top: 0,
+                  right: 0,
+                  borderLeft: "6px solid transparent",
+                  borderTop: "6px solid #c00000",
+                }}
+              />
+            )}
           </div>
         );
       })}
@@ -425,10 +484,18 @@ export function ExcelPreviewDialog({
             >
               <Sheet data={data} excel={excel} />
               {excel && (
-                <div className="flex border-t border-slate-300 bg-slate-100 text-xs">
-                  <span className="border-x border-slate-300 bg-white px-4 py-1 font-semibold text-emerald-700">
-                    {data.sheet}
-                  </span>
+                <div className="paper flex border-t border-slate-300 bg-slate-100 text-xs">
+                  {(data.sheets ?? [data.sheet]).map((name) =>
+                    name === data.sheet ? (
+                      <span key={name} className="border-x border-slate-300 bg-white px-4 py-1 font-semibold text-emerald-700">
+                        {name}
+                      </span>
+                    ) : (
+                      <span key={name} className="border-r border-slate-300 px-4 py-1 text-slate-600">
+                        {name}
+                      </span>
+                    ),
+                  )}
                 </div>
               )}
             </div>

@@ -67,3 +67,47 @@ def test_preview_endpoint(logged_in: TestClient) -> None:
     assert "M/S.Sample Traders" in texts
     assert "Machine maintenance service charges" in texts
     assert logged_in.get("/api/bills/999/excel-preview").status_code == 404
+
+
+def _cell(sheet: dict, r: int, c: int) -> dict:
+    return next(x for x in sheet["cells"] if (x["r"], x["c"]) == (r, c))
+
+
+def test_text_shown_as_excel_shows_it(tmp_path: Path) -> None:
+    """Rules checked against Excel's own output (made-up workbook, like the old bills)."""
+    from openpyxl import Workbook
+    from openpyxl.cell.rich_text import CellRichText, TextBlock
+    from openpyxl.cell.text import InlineFont
+    from openpyxl.comments import Comment
+    from openpyxl.styles import Alignment
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Sheet1"
+    wb.create_sheet("Sheet2")
+    hidden = wb.create_sheet("Old")
+    hidden.sheet_state = "hidden"
+    # Wrapped and centred, with many spaces typed after: the spaces don't count.
+    ws["A1"] = "For Sample Enterprises" + " " * 200
+    ws["A1"].alignment = Alignment(horizontal="center", wrap_text=True)
+    # Two lines in a cell without wrap: Excel shows them run together on one line.
+    ws["A2"] = "Short text\nsecond"
+    # Two lines with wrap: kept as two lines (the browser shows the first if it overflows).
+    ws["A3"] = "GSTIN:SAMPLE\nINVOICE NO:01"
+    ws["A3"].alignment = Alignment(wrap_text=True)
+    # Mixed formatting in one cell.
+    ws["A4"] = CellRichText(["   ", TextBlock(InlineFont(b=True, sz=16), "Description")])
+    ws["A5"] = "With a note"
+    ws["A5"].comment = Comment("Checked", "owner")
+    path = tmp_path / "old.xlsx"
+    wb.save(path)
+
+    sheet = sheet_preview(path)
+    assert _cell(sheet, 0, 0)["text"] == "For Sample Enterprises"
+    assert _cell(sheet, 1, 0)["text"] == "Short textsecond"
+    assert _cell(sheet, 2, 0)["text"] == "GSTIN:SAMPLE\nINVOICE NO:01"
+    runs = _cell(sheet, 3, 0)["runs"]
+    assert runs[0] == {"text": "   "}
+    assert runs[1]["text"] == "Description" and runs[1]["bold"] is True and runs[1]["size"] == 16
+    assert _cell(sheet, 4, 0)["note"] == "Checked"
+    assert sheet["sheets"] == ["Sheet1", "Sheet2"]  # hidden sheets have no tab

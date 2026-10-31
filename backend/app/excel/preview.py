@@ -16,6 +16,7 @@ from xml.etree import ElementTree
 
 from openpyxl import load_workbook
 from openpyxl.cell.cell import Cell, MergedCell
+from openpyxl.cell.rich_text import CellRichText, TextBlock
 from openpyxl.styles.borders import Side
 from openpyxl.styles.colors import COLOR_INDEX, Color
 from openpyxl.utils import get_column_letter, range_boundaries
@@ -165,6 +166,8 @@ def display_text(value: Any, fmt: str) -> tuple[str, str]:
     """(text as Excel shows it, kind) where kind is "s", "n", "b" or "d"."""
     if value is None:
         return "", "s"
+    if isinstance(value, CellRichText):
+        return str(value), "s"
     if isinstance(value, bool):
         return ("TRUE" if value else "FALSE"), "b"
     if isinstance(value, (datetime, date, time)):
@@ -181,6 +184,47 @@ def _side(side: Side | None) -> list[str] | None:
     if side is None or not side.style:
         return None
     return [side.style, _color(side.color) or "#000000"]
+
+
+def _font_style(font: Any) -> dict[str, Any]:
+    """The font settings of one part of a cell with mixed formatting (only those it sets)."""
+    style: dict[str, Any] = {}
+    if font is None:
+        return style
+    if getattr(font, "rFont", None):
+        style["font"] = font.rFont
+    if font.sz:
+        style["size"] = float(font.sz)
+    if font.b is not None:
+        style["bold"] = bool(font.b)
+    if font.i is not None:
+        style["italic"] = bool(font.i)
+    if font.u is not None:
+        style["underline"] = bool(font.u)
+    if font.strike is not None:
+        style["strike"] = bool(font.strike)
+    color = _color(font.color)
+    if color:
+        style["color"] = color
+    return style
+
+
+def _runs(value: CellRichText) -> list[dict[str, Any]]:
+    """Mixed formatting in one cell: each part with its own font (plain parts use the cell's)."""
+    return [
+        {"text": part.text, **_font_style(part.font)}
+        if isinstance(part, TextBlock)
+        else {"text": str(part)}
+        for part in value
+    ]
+
+
+def _as_excel_shows(text: str, wrap: bool) -> str:
+    """Wrapped: spaces at the end of a line don't count (Excel lets them hang), so centred
+    text stays centred. Not wrapped: Excel ignores line breaks and shows one line."""
+    if wrap:
+        return "\n".join(line.rstrip(" ") for line in text.split("\n"))
+    return text.replace("\r", "").replace("\n", "")
 
 
 def _style(cell: Cell | MergedCell, kind: str) -> dict[str, Any]:
@@ -412,7 +456,7 @@ def _px_from_anchor(point: dict[str, int], cols: list[int], rows: list[int], c0:
 
 
 def sheet_preview(path: Path) -> dict[str, Any]:
-    wb = load_workbook(path, data_only=True)
+    wb = load_workbook(path, data_only=True, rich_text=True)
     ws = wb.active
     sheet_index = wb.worksheets.index(ws)
     min_col, min_row, max_col, max_row = _print_area(ws)
@@ -450,13 +494,25 @@ def sheet_preview(path: Path) -> dict[str, Any]:
             has_fill = cell.fill is not None and cell.fill.fill_type == "solid"
             if not text and not borders and not has_fill and (rowspan, colspan) == (1, 1):
                 continue
+            style = _style(cell, kind)
+            wrap = bool(style.get("wrap"))
             item: dict[str, Any] = {
                 "r": r - min_row,
                 "c": c - min_col,
-                "text": text,
+                "text": _as_excel_shows(text, wrap),
                 "kind": kind,
-                "style": _style(cell, kind),
+                "style": style,
             }
+            if isinstance(cell.value, CellRichText):
+                runs = _runs(cell.value)
+                for run in runs:
+                    if not wrap:
+                        run["text"] = _as_excel_shows(run["text"], wrap)
+                if wrap and runs:  # spaces at the very end hang, as in _as_excel_shows
+                    runs[-1]["text"] = runs[-1]["text"].rstrip(" ")
+                item["runs"] = runs
+            if cell.comment is not None:
+                item["note"] = (cell.comment.text or "").strip()
             if rowspan > 1:
                 item["rowspan"] = rowspan
             if colspan > 1:
@@ -477,6 +533,7 @@ def sheet_preview(path: Path) -> dict[str, Any]:
     view = ws.sheet_view
     return {
         "sheet": ws.title,
+        "sheets": [s.title for s in wb.worksheets if s.sheet_state == "visible"],
         "first_col": get_column_letter(min_col),
         "first_row": min_row,
         "cols": cols,
