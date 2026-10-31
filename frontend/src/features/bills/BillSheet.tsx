@@ -298,7 +298,7 @@ export function BillEditor({
       )}
 
       <div className="overflow-x-auto rounded-sm">
-        <div className="min-w-[760px] border-2 border-slate-800 bg-white">
+        <div className="paper min-w-[760px] border-2 border-slate-800 bg-white">
           <SheetTop
             business={business}
             numberText={
@@ -502,7 +502,7 @@ export function BillView({ bill, business }: { bill: Bill; business: BusinessPro
 
   return (
     <div className="overflow-x-auto rounded-sm">
-      <div className={`relative min-w-[760px] border-2 border-slate-800 bg-white ${cancelled ? "opacity-70" : ""}`}>
+      <div className={`paper relative min-w-[760px] border-2 border-slate-800 bg-white ${cancelled ? "opacity-70" : ""}`}>
         {cancelled && (
           <p className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 -rotate-12 text-center text-6xl font-black tracking-widest text-red-600/30">
             CANCELLED

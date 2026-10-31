@@ -101,3 +101,130 @@ body {
     stroke-dashoffset: 0;
   }
 }
+
+/*
+ * Dark theme (html.dark, set by the sun/moon switch; public/theme.js applies it on load).
+ * The app is written with light colours; here the shades are swapped for dark ones, so every
+ * page follows without per-page changes. Colours used both as text and as a solid fill
+ * (brand-700/800 on buttons) get their fills set separately. The bill sheet and the Excel
+ * preview (.paper) stay white like paper in both themes.
+ */
+html.dark {
+  color-scheme: dark;
+  --kb-surface: #131c2b;
+  --kb-solid: #1d6f97;
+  --kb-solid-hover: #195f81;
+
+  --color-slate-50: #0b1220;
+  --color-slate-100: #1b2638;
+  --color-slate-200: #263347;
+  --color-slate-300: #34445b;
+  --color-slate-400: #7d8ba1;
+  --color-slate-500: #95a3b8;
+  --color-slate-600: #b3bfcf;
+  --color-slate-700: #cbd5e1;
+  --color-slate-800: #e2e8f0;
+  --color-slate-900: #f1f5f9;
+
+  --color-brand-50: #10283a;
+  --color-brand-100: #14344a;
+  --color-brand-200: #1f4d68;
+  --color-brand-500: #3fa3d4;
+  --color-brand-600: #4aaedd;
+  --color-brand-700: #72c0e5;
+  --color-brand-800: #94d0ec;
+  --color-brand-900: #b9e0f3;
+
+  --color-red-50: #2a1517;
+  --color-red-100: #3b1b1f;
+  --color-red-200: #5c262c;
+  --color-red-700: #f87171;
+  --color-red-800: #fca5a5;
+  --color-red-900: #fecaca;
+  --color-emerald-50: #0f2a22;
+  --color-emerald-100: #12372b;
+  --color-emerald-200: #1d4f3d;
+  --color-emerald-700: #34d399;
+  --color-emerald-800: #6ee7b7;
+  --color-emerald-900: #a7f3d0;
+  --color-amber-50: #2b2111;
+  --color-amber-100: #3b2d13;
+  --color-amber-200: #5c4617;
+  --color-amber-700: #fbbf24;
+  --color-amber-800: #fcd34d;
+  --color-amber-900: #fde68a;
+}
+
+/* Paper keeps the light colours inside it. */
+html.dark .paper {
+  color-scheme: light;
+  color: #1e293b;
+  --kb-surface: #ffffff;
+  --kb-solid: #145474;
+  --kb-solid-hover: #12455f;
+  --color-slate-50: #f8fafc;
+  --color-slate-100: #f1f5f9;
+  --color-slate-200: #e2e8f0;
+  --color-slate-300: #cbd5e1;
+  --color-slate-400: #94a3b8;
+  --color-slate-500: #64748b;
+  --color-slate-600: #475569;
+  --color-slate-700: #334155;
+  --color-slate-800: #1e293b;
+  --color-slate-900: #0f172a;
+  --color-brand-50: #ecf6fb;
+  --color-brand-100: #d3eaf5;
+  --color-brand-200: #a9d4ea;
+  --color-brand-500: #1f7aa8;
+  --color-brand-600: #17668f;
+  --color-brand-700: #145474;
+  --color-brand-800: #12455f;
+  --color-brand-900: #0f3a50;
+  --color-red-50: #fef2f2;
+  --color-red-200: #fecaca;
+  --color-red-700: #b91c1c;
+  --color-emerald-700: #047857;
+}
+
+html.dark body {
+  background-color: var(--color-slate-50);
+  color: var(--color-slate-800);
+}
+html.dark .bg-white {
+  background-color: var(--kb-surface);
+}
+html.dark .bg-white\/95 {
+  background-color: color-mix(in srgb, var(--kb-surface) 95%, transparent);
+}
+html.dark .ring-white {
+  --tw-ring-color: var(--kb-surface);
+}
+html.dark .bg-brand-700,
+html.dark .disabled\:bg-brand-700\/60:disabled {
+  background-color: var(--kb-solid);
+}
+html.dark .bg-brand-800,
+html.dark .hover\:bg-brand-800:hover {
+  background-color: var(--kb-solid-hover);
+}
+html.dark .hover\:bg-red-700:hover {
+  background-color: #b91c1c;
+}
+html.dark .bg-slate-900\/40,
+html.dark .bg-slate-900\/70 {
+  background-color: rgb(0 0 0 / 0.6);
+}
+html.dark .shadow-sm,
+html.dark .shadow-md {
+  --tw-shadow-color: rgb(0 0 0 / 0.4);
+}
+
+/* While switching theme, fade the colours instead of flashing. */
+html.theme-fade,
+html.theme-fade * {
+  transition:
+    background-color 0.35s ease,
+    border-color 0.35s ease,
+    color 0.35s ease,
+    fill 0.35s ease !important;
+}

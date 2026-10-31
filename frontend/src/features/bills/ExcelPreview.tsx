@@ -191,7 +191,7 @@ function Sheet({ data, excel }: { data: SheetPreview; excel: boolean }) {
   return (
     <div
       ref={ref}
-      className="relative overflow-hidden bg-white"
+      className="paper relative overflow-hidden bg-white"
       style={{ width, height, fontFamily: FONT_STACK, color: "#000" }}
     >
       {/* gridlines: the last pixel of every column and row */}

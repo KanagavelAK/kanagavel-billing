@@ -42,11 +42,11 @@ export function MonthlyBars({ data, name }: { data: { label: string; value: numb
     <div className={chartBox} role="img" aria-label={`${name} by month (bar chart)`}>
       <ResponsiveContainer>
         <BarChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
-          <CartesianGrid vertical={false} stroke="#e2e8f0" />
-          <XAxis dataKey="label" tick={AXIS} tickLine={false} axisLine={{ stroke: "#cbd5e1" }} interval="preserveStartEnd" />
+          <CartesianGrid vertical={false} stroke="rgba(148,163,184,0.3)" />
+          <XAxis dataKey="label" tick={AXIS} tickLine={false} axisLine={{ stroke: "rgba(148,163,184,0.6)" }} interval="preserveStartEnd" />
           <YAxis tick={AXIS} tickLine={false} axisLine={false} tickFormatter={compact} width={56} />
           <Tooltip
-            cursor={{ fill: "#f1f5f9" }}
+            cursor={{ fill: "rgba(148,163,184,0.15)" }}
             content={({ active, payload, label }) =>
               active && payload?.length ? (
                 <TipBox title={String(label)} rows={[{ name, value: Number(payload[0].value) }]} />
@@ -77,11 +77,11 @@ export function GstBars({ data }: { data: GstPoint[] }) {
       <div className={chartBox} role="img" aria-label="GST collected and GST paid by month (bar chart); the table below has the numbers">
         <ResponsiveContainer>
           <BarChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} barGap={2}>
-            <CartesianGrid vertical={false} stroke="#e2e8f0" />
-            <XAxis dataKey="label" tick={AXIS} tickLine={false} axisLine={{ stroke: "#cbd5e1" }} interval="preserveStartEnd" />
+            <CartesianGrid vertical={false} stroke="rgba(148,163,184,0.3)" />
+            <XAxis dataKey="label" tick={AXIS} tickLine={false} axisLine={{ stroke: "rgba(148,163,184,0.6)" }} interval="preserveStartEnd" />
             <YAxis tick={AXIS} tickLine={false} axisLine={false} tickFormatter={compact} width={56} />
             <Tooltip
-              cursor={{ fill: "#f1f5f9" }}
+              cursor={{ fill: "rgba(148,163,184,0.15)" }}
               content={({ active, payload, label }) => {
                 if (!active || !payload?.length) return null;
                 const point = payload[0].payload as GstPoint;
