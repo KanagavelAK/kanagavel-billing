@@ -44,7 +44,7 @@ export function PartyEditPage({ kind }: { kind: PartyKind }) {
   if (loadError) return <Alert tone="error">{errorMessage(loadError)}</Alert>;
 
   return (
-    <div className="max-w-4xl">
+    <div className="mx-auto max-w-4xl">
       <Link
         to={text.path}
         className="mb-3 inline-flex items-center gap-1.5 text-sm font-medium text-brand-700 hover:underline"

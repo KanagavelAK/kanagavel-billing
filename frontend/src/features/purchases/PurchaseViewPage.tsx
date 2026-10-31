@@ -267,7 +267,7 @@ export function PurchaseViewPage() {
   const b = bill.data;
 
   return (
-    <div className="max-w-5xl">
+    <div className="mx-auto max-w-5xl">
       <Link to="/purchases" className="mb-3 inline-flex items-center gap-1.5 text-sm font-medium text-brand-700 hover:underline">
         <ArrowLeft className="size-4" /> Purchase bills
       </Link>

@@ -101,7 +101,7 @@ function SentEmails() {
 
 export function GmailPage() {
   return (
-    <div className="max-w-4xl">
+    <div className="mx-auto max-w-4xl">
       <PageHeader
         title="Gmail"
         description="Signed bills are sent from your Gmail to each company's manager."

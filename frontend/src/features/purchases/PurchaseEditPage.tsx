@@ -332,7 +332,7 @@ export function PurchaseEditPage() {
 
   const back = id === undefined ? "/purchases" : `/purchases/${id}`;
   return (
-    <div className="max-w-4xl">
+    <div className="mx-auto max-w-4xl">
       <Link to={back} className="mb-3 inline-flex items-center gap-1.5 text-sm font-medium text-brand-700 hover:underline">
         <ArrowLeft className="size-4" /> {id === undefined ? "Purchase bills" : `Bill ${bill.data?.bill_number}`}
       </Link>

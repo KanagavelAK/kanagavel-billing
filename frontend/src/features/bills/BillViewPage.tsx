@@ -100,7 +100,7 @@ export function BillViewPage() {
   const actionError = cancel.error ?? restore.error ?? remove.error;
 
   return (
-    <div className="max-w-5xl">
+    <div className="mx-auto max-w-5xl">
       <Link
         to="/bills"
         className="mb-3 inline-flex items-center gap-1.5 text-sm font-medium text-brand-700 hover:underline"
