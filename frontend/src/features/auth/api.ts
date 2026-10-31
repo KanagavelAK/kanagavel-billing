@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api, ApiError } from "../../lib/api";
 
-export type SetupStatus = { setup_required: boolean; email_configured: boolean };
+export type SetupStatus = { setup_required: boolean; email_configured: boolean; business_name: string };
 export type Me = { username: string; recovery_email: string };
 type Message = { message: string };
 

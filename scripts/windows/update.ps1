@@ -19,6 +19,7 @@ docker compose up -d --build
 if ($LASTEXITCODE -ne 0) { Stop-WithError ('The update failed; the app is still running the old version. ' + $DownloadHint) }
 
 Wait-ForApp
+Ensure-DesktopShortcut  # picks up a new icon
 $url = Get-AppUrl
 Write-Step "Updated. Opening $url"
 Start-Process $url

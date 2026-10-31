@@ -8,7 +8,7 @@ from tests.conftest import BUSINESS, SETUP
 
 def test_setup_required_at_first(client: TestClient) -> None:
     status = client.get("/api/setup/status").json()
-    assert status == {"setup_required": True, "email_configured": True}
+    assert status == {"setup_required": True, "email_configured": True, "business_name": ""}
 
 
 def test_setup_creates_login_and_business(client: TestClient) -> None:
@@ -16,7 +16,8 @@ def test_setup_creates_login_and_business(client: TestClient) -> None:
     assert response.status_code == 201
     assert response.json() == {"username": "owner", "recovery_email": "owner@example.com"}
     assert client.get("/api/auth/me").status_code == 200  # logged in straight away
-    assert client.get("/api/setup/status").json()["setup_required"] is False
+    status = client.get("/api/setup/status").json()
+    assert (status["setup_required"], status["business_name"]) == (False, BUSINESS["name"])
     business = client.get("/api/business").json()
     assert business["gstin"] == BUSINESS["gstin"]
     assert business["state_code"] == "33"

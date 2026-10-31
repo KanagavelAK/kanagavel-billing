@@ -24,6 +24,7 @@ router = APIRouter(prefix="/api/setup", tags=["setup"])
 class SetupStatus(BaseModel):
     setup_required: bool
     email_configured: bool
+    business_name: str  # shown on the login screen; "" until setup is done
 
 
 class SetupRequest(BaseModel):
@@ -37,8 +38,11 @@ class SetupRequest(BaseModel):
 def setup_status(
     db: Session = Depends(get_db), config: MailConfig | None = Depends(get_mail_config)
 ) -> SetupStatus:
+    business = db.get(BusinessProfile, 1)
     return SetupStatus(
-        setup_required=auth.get_user(db) is None, email_configured=config is not None
+        setup_required=auth.get_user(db) is None,
+        email_configured=config is not None,
+        business_name=business.name if business else "",
     )
 
 

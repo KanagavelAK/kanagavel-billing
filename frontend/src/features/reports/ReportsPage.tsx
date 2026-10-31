@@ -79,6 +79,46 @@ function CsvButton({ onClick }: { onClick: () => void }) {
   );
 }
 
+/** Phones: one card per row instead of a wide table. */
+function PhoneCards({ summary, children }: { summary: ReactNode; children: ReactNode }) {
+  return (
+    <div className="space-y-3 sm:hidden">
+      <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">{summary}</div>
+      <ul className="space-y-2">{children}</ul>
+    </div>
+  );
+}
+
+function PhoneCard({
+  to,
+  title,
+  amount,
+  lines,
+  muted = false,
+}: {
+  to: string;
+  title: ReactNode;
+  amount: string;
+  lines: ReactNode[];
+  muted?: boolean;
+}) {
+  return (
+    <li>
+      <Link to={to} className={`block rounded-xl border border-slate-200 bg-white p-4 shadow-sm ${muted ? "opacity-60" : ""}`}>
+        <div className="flex items-baseline justify-between gap-3">
+          <span className="min-w-0 truncate font-semibold text-slate-900">{title}</span>
+          <span className="shrink-0 font-semibold tabular-nums">₹{amount}</span>
+        </div>
+        {lines.filter(Boolean).map((line, i) => (
+          <p key={i} className="mt-0.5 text-sm text-slate-600">
+            {line}
+          </p>
+        ))}
+      </Link>
+    </li>
+  );
+}
+
 const th = "px-3 py-3 font-medium";
 const td = "px-3 py-2.5";
 
@@ -129,7 +169,30 @@ export function SalesRegister() {
       ) : shown.length === 0 ? (
         <p className="text-[15px] text-slate-600">No sales bills in {label}{term && ` matching “${search}”`}.</p>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
+        <>
+        <PhoneCards
+          summary={
+            <>
+              {counted.length} bill{counted.length === 1 ? "" : "s"} · total <strong>₹{rupees(sum("total"))}</strong> · GST{" "}
+              <strong>₹{rupees(sum("cgst") + sum("sgst") + sum("igst"))}</strong>
+            </>
+          }
+        >
+          {shown.map((r) => (
+            <PhoneCard
+              key={r.id}
+              to={`/bills/${r.id}`}
+              muted={r.cancelled}
+              title={`${r.number_text} · ${r.company_name}`}
+              amount={money(r.total)}
+              lines={[
+                `${displayDate(r.bill_date)} · taxable ₹${money(r.taxable)} · GST ₹${rupees(apiPaise(r.cgst) + apiPaise(r.sgst) + apiPaise(r.igst))}`,
+                r.cancelled ? "Cancelled" : apiPaise(r.balance) ? `Balance ₹${money(r.balance)}` : "Paid",
+              ]}
+            />
+          ))}
+        </PhoneCards>
+        <div className="hidden overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm sm:block">
           <table className="w-full min-w-[860px] text-right text-[15px] tabular-nums">
             <thead className="bg-slate-50 text-sm text-slate-600">
               <tr>
@@ -179,6 +242,7 @@ export function SalesRegister() {
             </tfoot>
           </table>
         </div>
+        </>
       )}
     </>
   );
@@ -231,7 +295,29 @@ export function PurchaseRegister() {
       ) : shown.length === 0 ? (
         <p className="text-[15px] text-slate-600">No purchase bills in {label}{term && ` matching “${search}”`}.</p>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
+        <>
+        <PhoneCards
+          summary={
+            <>
+              {shown.length} bill{shown.length === 1 ? "" : "s"} · total <strong>₹{rupees(sum("total"))}</strong> · GST{" "}
+              <strong>₹{rupees(sum("cgst") + sum("sgst") + sum("igst"))}</strong>
+            </>
+          }
+        >
+          {shown.map((r) => (
+            <PhoneCard
+              key={r.id}
+              to={`/purchases/${r.id}`}
+              title={`${r.supplier_name} · ${r.bill_number}`}
+              amount={money(r.total)}
+              lines={[
+                `${displayDate(r.bill_date)} · taxable ₹${money(r.taxable)} · GST ₹${rupees(apiPaise(r.cgst) + apiPaise(r.sgst) + apiPaise(r.igst))}`,
+                apiPaise(r.balance) ? `To pay ₹${money(r.balance)}` : "Paid",
+              ]}
+            />
+          ))}
+        </PhoneCards>
+        <div className="hidden overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm sm:block">
           <table className="w-full min-w-[860px] text-right text-[15px] tabular-nums">
             <thead className="bg-slate-50 text-sm text-slate-600">
               <tr>
@@ -279,6 +365,7 @@ export function PurchaseRegister() {
             </tfoot>
           </table>
         </div>
+        </>
       )}
     </>
   );
@@ -334,7 +421,22 @@ export function PartyReport({ side }: { side: Side }) {
           {result.data.parties.length === 0 ? (
             <p className="text-[15px] text-slate-600">No bills in {label}.</p>
           ) : (
-            <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
+            <>
+            <PhoneCards summary={<>{words.one[0].toUpperCase()}{words.one.slice(1)}s, biggest first</>}>
+              {result.data.parties.map((p) => (
+                <PhoneCard
+                  key={p.id}
+                  to={`/reports/${side}/${p.id}${search}`}
+                  title={p.name}
+                  amount={money(p.total)}
+                  lines={[
+                    `${p.bills} bill${p.bills === 1 ? "" : "s"} · ${p.share}% share · avg. ${days(p.avg_days_to_pay)} to pay`,
+                    apiPaise(p.outstanding) ? `${words.owed} ₹${money(p.outstanding)}` : "",
+                  ]}
+                />
+              ))}
+            </PhoneCards>
+            <div className="hidden overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm sm:block">
               <table className="w-full min-w-[720px] text-right text-[15px] tabular-nums">
                 <thead className="bg-slate-50 text-sm text-slate-600">
                   <tr>
@@ -373,6 +475,7 @@ export function PartyReport({ side }: { side: Side }) {
                 </tbody>
               </table>
             </div>
+            </>
           )}
         </div>
       )}

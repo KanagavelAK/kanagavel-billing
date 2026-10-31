@@ -180,6 +180,8 @@ function Ensure-DesktopShortcut {
     $shortcut.TargetPath = Join-Path $ProjectRoot 'start.bat'
     $shortcut.WorkingDirectory = $ProjectRoot
     $shortcut.WindowStyle = 1  # normal window, so progress and errors are visible
+    $icon = Join-Path $PSScriptRoot 'kanagavel.ico'
+    if (Test-Path $icon) { $shortcut.IconLocation = "$icon,0" }
     $shortcut.Description = 'Open Kanagavel Billing'
     $shortcut.Save()
     if ($created) { Write-Host "Desktop shortcut created: $link" }

@@ -144,7 +144,7 @@ const TABS = [
 /** Settings page with tabs; each tab is its own route (see App.tsx). */
 export function SettingsLayout() {
   return (
-    <>
+    <div className="max-w-4xl">
       <PageHeader title="Settings" />
       <nav className="mb-6 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-slate-200" aria-label="Settings">
         {TABS.map((tab) => (
@@ -165,7 +165,7 @@ export function SettingsLayout() {
         ))}
       </nav>
       <Outlet />
-    </>
+    </div>
   );
 }
 

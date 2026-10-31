@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { AuthLayout } from "../../components/AuthLayout";
 import { Alert, Button, TextField } from "../../components/ui";
+import { requestWelcome } from "../../components/Welcome";
 import { errorMessage } from "../../lib/api";
 import { useLogin, useMe } from "./api";
 
@@ -29,7 +30,12 @@ export function LoginPage() {
   if (me.data) return <Navigate to={from} replace />;
 
   const onSubmit = handleSubmit((values) =>
-    login.mutate(values, { onSuccess: () => navigate(from, { replace: true }) }),
+    login.mutate(values, {
+      onSuccess: () => {
+        requestWelcome();
+        navigate(from, { replace: true });
+      },
+    }),
   );
 
   return (
