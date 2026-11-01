@@ -71,7 +71,20 @@ export type OwedSummary = {
   suppliers: { supplier_id: number; supplier_name: string; bills: number; balance: string; overdue: boolean }[];
 };
 
+/** Only the GST amount of a paper bill: counts as GST credit, never as money owed. */
+export type GstEntry = {
+  id: number;
+  fy: number;
+  entry_date: string;
+  amount: string;
+  note: string;
+  has_scan: boolean;
+};
+
+export type GstEntryInput = { entry_date: string; amount: string; note: string };
+
 export const scanUrl = (id: number) => `/api/purchases/${id}/scan`;
+export const gstEntryScanUrl = (id: number) => `/api/purchase-gst/${id}/scan`;
 
 export function usePurchaseYears() {
   return useQuery({ queryKey: ["purchases", "years"], queryFn: () => api<number[]>("/purchases/years") });
@@ -136,4 +149,37 @@ export function useRecordPurchasePayment() {
 
 export function useDeletePurchasePayment() {
   return usePurchaseMutation((id: number) => api<null>(`/purchases/payments/${id}`, { method: "DELETE" }));
+}
+
+export function useGstEntries(params: { fy: number } | { start: string; end: string }) {
+  const query = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)]));
+  return useQuery({
+    queryKey: ["purchases", "gst-only", params],
+    queryFn: () => api<GstEntry[]>(`/purchase-gst?${query}`),
+  });
+}
+
+export function useSaveGstEntry() {
+  return usePurchaseMutation(({ id, ...body }: GstEntryInput & { id?: number }) =>
+    id === undefined
+      ? api<GstEntry>("/purchase-gst", { method: "POST", body })
+      : api<GstEntry>(`/purchase-gst/${id}`, { method: "PUT", body }),
+  );
+}
+
+export function useDeleteGstEntry() {
+  return usePurchaseMutation((id: number) => api<null>(`/purchase-gst/${id}`, { method: "DELETE" }));
+}
+
+/** One old bill: its entry, then its file. If the file is refused, no half-saved entry stays. */
+export function useSaveOldBill() {
+  return usePurchaseMutation(async ({ file, ...body }: GstEntryInput & { file: File }) => {
+    const entry = await api<GstEntry>("/purchase-gst", { method: "POST", body });
+    try {
+      return await apiUpload<GstEntry>(`/purchase-gst/${entry.id}/scan`, file);
+    } catch (err) {
+      await api<null>(`/purchase-gst/${entry.id}`, { method: "DELETE" }).catch(() => null);
+      throw err;
+    }
+  });
 }

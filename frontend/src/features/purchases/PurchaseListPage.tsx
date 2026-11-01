@@ -1,4 +1,4 @@
-import { Paperclip, Plus, Search } from "lucide-react";
+import { FolderInput, IndianRupee, Paperclip, Plus, Search } from "lucide-react";
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 
@@ -8,6 +8,7 @@ import { Alert, buttonClasses, FullPageSpinner } from "../../components/ui";
 import { errorMessage } from "../../lib/api";
 import { apiPaise, displayDate, fyLabel, fyOf, rupees, todayIso } from "../bills/calc";
 import { useOwed, usePurchases, usePurchaseYears, type PurchaseSummary } from "./api";
+import { GstOnlySection } from "./GstOnly";
 import { PurchaseBadge } from "./PurchaseBadge";
 
 const gstOf = (b: PurchaseSummary) => apiPaise(b.cgst) + apiPaise(b.sgst) + apiPaise(b.igst);
@@ -48,6 +49,7 @@ export function PurchaseListPage() {
   const fy = chosenFy ?? fyOf(todayIso()); // this year, even when a later year has bills dated ahead
   const bills = usePurchases(fy);
   const [search, setSearch] = useState("");
+  const [addingGst, setAddingGst] = useState(false);
   const { order, setOrder, arrange } = useOrder("purchases");
 
   const all = bills.data ?? [];
@@ -68,9 +70,17 @@ export function PurchaseListPage() {
         title="Purchase bills"
         description="Bills from your suppliers. Their GST is what you can claim back as input credit."
         action={
-          <Link to="/purchases/new" className={buttonClasses("primary")}>
-            <Plus className="size-4" aria-hidden /> New purchase bill
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link to="/purchases/old" className={buttonClasses("secondary")}>
+              <FolderInput className="size-4" aria-hidden /> Upload old bills
+            </Link>
+            <button type="button" onClick={() => setAddingGst(true)} className={buttonClasses("secondary")}>
+              <IndianRupee className="size-4" aria-hidden /> Enter GST only
+            </button>
+            <Link to="/purchases/new" className={buttonClasses("primary")}>
+              <Plus className="size-4" aria-hidden /> New purchase bill
+            </Link>
+          </div>
         }
       />
       {message && (
@@ -108,6 +118,8 @@ export function PurchaseListPage() {
         </div>
         <OrderSwitch order={order} onChange={setOrder} />
       </div>
+
+      <GstOnlySection fy={fy} adding={addingGst} onAddingChange={setAddingGst} />
 
       {years.isPending || bills.isPending ? (
         <FullPageSpinner />

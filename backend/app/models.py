@@ -8,7 +8,7 @@ from app.mail.models import EmailSettings
 from app.materials.models import Material
 from app.parties.models import Company, Supplier
 from app.payments.models import Payment
-from app.purchases.models import PurchaseBill, PurchasePayment
+from app.purchases.models import PurchaseBill, PurchaseGstEntry, PurchasePayment
 
 __all__ = [
     "AuditEntry",
@@ -23,6 +23,7 @@ __all__ = [
     "PasswordResetToken",
     "Payment",
     "PurchaseBill",
+    "PurchaseGstEntry",
     "PurchasePayment",
     "Supplier",
     "User",

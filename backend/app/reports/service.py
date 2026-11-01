@@ -4,6 +4,7 @@ All amounts come from the saved bills; cancelled sales bills are left out of eve
 """
 
 from collections import defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
@@ -11,7 +12,7 @@ from decimal import Decimal
 from app.bills.models import CANCELLED, Bill
 from app.payments import service as sales_payments
 from app.purchases import service as purchase_payments
-from app.purchases.models import PurchaseBill
+from app.purchases.models import PurchaseBill, PurchaseGstEntry
 
 ZERO = Decimal("0.00")
 MONTH_NAMES = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
@@ -54,6 +55,7 @@ class GstMonth:
     purchase_cgst: Decimal = ZERO
     purchase_sgst: Decimal = ZERO
     purchase_igst: Decimal = ZERO
+    purchase_gst_only: Decimal = ZERO  # GST-only entries (not split into CGST, SGST, IGST)
     credit_brought: Decimal = ZERO  # input credit left over from earlier months
     payable: Decimal = ZERO
     credit_carried: Decimal = ZERO  # left over for next month
@@ -64,11 +66,15 @@ class GstMonth:
 
     @property
     def purchase_gst(self) -> Decimal:
-        return self.purchase_cgst + self.purchase_sgst + self.purchase_igst
+        return self.purchase_cgst + self.purchase_sgst + self.purchase_igst + self.purchase_gst_only
 
 
 def gst_by_month(
-    bills: list[Bill], purchases: list[PurchaseBill], since: str, until: str
+    bills: list[Bill],
+    purchases: list[PurchaseBill],
+    since: str,
+    until: str,
+    gst_only: Iterable[PurchaseGstEntry] = (),
 ) -> dict[str, GstMonth]:
     """GST collected minus GST paid, for every month from ``since`` to ``until``.
 
@@ -97,6 +103,8 @@ def gst_by_month(
         m.purchase_cgst += bill.cgst
         m.purchase_sgst += bill.sgst
         m.purchase_igst += bill.igst
+    for entry in gst_only:
+        get(entry.entry_date).purchase_gst_only += entry.amount
 
     first = min(months, default=since)
     credit = ZERO

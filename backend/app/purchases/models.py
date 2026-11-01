@@ -50,6 +50,25 @@ class PurchaseBill(Base):
     )
 
 
+class PurchaseGstEntry(Base):
+    """Only the GST amount of a paper bill, for the month's input credit.
+
+    Deliberately not a PurchaseBill: there is no supplier, bill number or total, so it adds
+    to the GST credit but never to what is owed to suppliers. A scan can be attached.
+    """
+
+    __tablename__ = "purchase_gst_entries"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    fy: Mapped[int]  # financial year start of entry_date
+    entry_date: Mapped[date] = mapped_column(index=True)  # the bill's date: decides the GST month
+    amount: Mapped[Decimal] = mapped_column(MONEY)
+    note: Mapped[str] = mapped_column(String(200))  # e.g. who it was from
+    scan_path: Mapped[str] = mapped_column(String(500))  # relative to the data folder; "" = none
+    created_at: Mapped[datetime]
+    updated_at: Mapped[datetime]
+
+
 class PurchasePayment(Base):
     """Money we paid to a supplier against one of their bills (can be in parts)."""
 

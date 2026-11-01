@@ -48,6 +48,14 @@ GST rate; if the paper bill shows different amounts (mixed rates, rounding), typ
 Attach the scan (saved as `<year>\Purchase Bills\<Supplier>\<bill no>-<Supplier>.pdf`) and
 record what you paid. The top of the page shows what is still owed to each supplier.
 
+For paper bills where only the GST matters:
+
+- **Enter GST only**: the bill's date and its GST amount, with a note if you like. It counts as
+  credit on the GST page, and not in what is owed to suppliers.
+- **Upload old bills**: choose a folder or files of scans (PDF, JPG or PNG), open each one and
+  type its date and GST amount. The app can't read the numbers from a scan itself. The file is
+  saved as `<year>\Purchase Bills\GST only\<date>-<id>.pdf` and kept with the entry.
+
 ## GST and reports
 
 **GST** (left menu): for each month, GST collected on sales bills minus GST paid on purchase

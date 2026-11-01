@@ -18,7 +18,7 @@ from app.core.db import get_db
 from app.parties.models import Supplier
 from app.payments.router import PaymentIn
 from app.purchases import service
-from app.purchases.models import PurchaseBill, PurchasePayment
+from app.purchases.models import PurchaseBill, PurchaseGstEntry, PurchasePayment
 from app.purchases.schemas import (
     OwedSummary,
     PurchaseIn,
@@ -140,8 +140,9 @@ def _snapshot(bill: PurchaseBill) -> dict:
 def list_years(
     db: Session = Depends(get_db), settings: Settings = Depends(get_settings)
 ) -> list[int]:
-    """Financial years that have purchase bills, plus the current one (newest first)."""
+    """Financial years with purchase bills or GST-only entries, plus this one (newest first)."""
     years = set(db.scalars(select(PurchaseBill.fy).distinct()))
+    years |= set(db.scalars(select(PurchaseGstEntry.fy).distinct()))
     years.add(fy_start_year(_today(settings)))
     return sorted(years, reverse=True)
 

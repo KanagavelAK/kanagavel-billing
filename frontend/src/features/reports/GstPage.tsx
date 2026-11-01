@@ -22,7 +22,7 @@ function Headline({ label, value, note, strong = false }: { label: string; value
 /** Months up to today, and on to the last month with a bill dated ahead. */
 function monthsToShow(months: GstMonth[]) {
   const last = months.findLastIndex(
-    (m) => !m.future || apiPaise(m.sales_taxable) !== 0 || apiPaise(m.purchase_taxable) !== 0,
+    (m) => !m.future || apiPaise(m.sales_gst) !== 0 || apiPaise(m.purchase_gst) !== 0 || apiPaise(m.sales_taxable) !== 0,
   );
   return months.slice(0, last + 1);
 }
@@ -45,7 +45,7 @@ function MonthTable({ months, current }: { months: GstMonth[]; current: string }
         <tbody className="divide-y divide-slate-100">
           {shown.map((m) => {
             const collected = `CGST ${money(m.sales_cgst)} · SGST ${money(m.sales_sgst)} · IGST ${money(m.sales_igst)}`;
-            const paid = `CGST ${money(m.purchase_cgst)} · SGST ${money(m.purchase_sgst)} · IGST ${money(m.purchase_igst)}`;
+            const paid = `CGST ${money(m.purchase_cgst)} · SGST ${money(m.purchase_sgst)} · IGST ${money(m.purchase_igst)} · GST only ${money(m.purchase_gst_only)}`;
             return (
               <tr key={m.month} className={m.month === current ? "bg-brand-50/50" : ""}>
                 <td className="px-4 py-3 text-left font-medium text-slate-900">

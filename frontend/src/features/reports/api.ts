@@ -17,6 +17,7 @@ export type GstMonth = {
   purchase_cgst: string;
   purchase_sgst: string;
   purchase_igst: string;
+  purchase_gst_only: string;
   purchase_gst: string;
   credit_brought: string;
   payable: string;

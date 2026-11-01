@@ -20,6 +20,7 @@ import { ImportPage } from "./features/import/ImportPage";
 import { GmailPage } from "./features/mail/GmailPage";
 import { AccountSettings, BusinessSettings, SettingsLayout } from "./features/settings/SettingsPage";
 import { PaymentsPage } from "./features/payments/PaymentsPage";
+import { OldPurchasesPage } from "./features/purchases/OldPurchasesPage";
 import { PurchaseEditPage } from "./features/purchases/PurchaseEditPage";
 import { PurchaseListPage } from "./features/purchases/PurchaseListPage";
 import { PurchaseViewPage } from "./features/purchases/PurchaseViewPage";
@@ -75,6 +76,7 @@ export function App() {
             <Route path="payments" element={<PaymentsPage />} />
             <Route path="purchases" element={<PurchaseListPage />} />
             <Route path="purchases/new" element={<PurchaseEditPage />} />
+            <Route path="purchases/old" element={<OldPurchasesPage />} />
             <Route path="purchases/:id" element={<PurchaseViewPage />} />
             <Route path="purchases/:id/edit" element={<PurchaseEditPage />} />
             <Route path="companies" element={<PartyListPage kind="companies" />} />

@@ -6,6 +6,7 @@ import { PageHeader } from "../../components/AppLayout";
 import { Alert, Card, FullPageSpinner } from "../../components/ui";
 import { errorMessage } from "../../lib/api";
 import { apiPaise, displayDate, rupees } from "../bills/calc";
+import { useGstEntries } from "../purchases/api";
 import { usePartyAnalysis, usePartyHistory, usePurchaseRegister, useSalesRegister, type Side } from "./api";
 import { MonthlyBars, SERIES } from "./charts";
 import { downloadCsv } from "./csv";
@@ -261,24 +262,30 @@ export function PurchaseRegister() {
   const sum = (key: "taxable" | "cgst" | "sgst" | "igst" | "other_charges" | "total" | "balance") =>
     shown.reduce((s, r) => s + (key === "other_charges" ? Math.round(Number(r[key]) * 100) : apiPaise(r[key])), 0);
   const signed = (paise: number) => `${paise < 0 ? "−" : ""}${rupees(Math.abs(paise))}`;
+  const gstOnly = useGstEntries(period).data ?? [];
+  const gstOnlySum = gstOnly.reduce((s, e) => s + apiPaise(e.amount), 0);
 
   const csv = () =>
     downloadCsv(
       `Purchase register ${label}.csv`,
-      ["Date", "Supplier", "GSTIN", "Bill no", "Taxable", "CGST", "SGST", "IGST", "Other", "Total", "Balance"],
-      shown.map((r) => [
-        displayDate(r.bill_date),
-        r.supplier_name,
-        r.supplier_gstin,
-        r.bill_number,
-        plain(r.taxable),
-        plain(r.cgst),
-        plain(r.sgst),
-        plain(r.igst),
-        r.other_charges,
-        plain(r.total),
-        plain(r.balance),
-      ]),
+      ["Date", "Supplier", "GSTIN", "Bill no", "Taxable", "CGST", "SGST", "IGST", "Other", "Total", "Balance", "GST only"],
+      [
+        ...shown.map((r) => [
+          displayDate(r.bill_date),
+          r.supplier_name,
+          r.supplier_gstin,
+          r.bill_number,
+          plain(r.taxable),
+          plain(r.cgst),
+          plain(r.sgst),
+          plain(r.igst),
+          r.other_charges,
+          plain(r.total),
+          plain(r.balance),
+          "",
+        ]),
+        ...gstOnly.map((e) => [displayDate(e.entry_date), e.note, "", "", "", "", "", "", "", "", "", plain(e.amount)]),
+      ],
     );
 
   return (
@@ -286,8 +293,18 @@ export function PurchaseRegister() {
       <Toolbar>
         <PeriodPicker />
         <SearchBox value={search} onChange={setSearch} placeholder="Bill no., supplier or GSTIN" />
-        {shown.length > 0 && <CsvButton onClick={csv} />}
+        {(shown.length > 0 || gstOnly.length > 0) && <CsvButton onClick={csv} />}
       </Toolbar>
+      {gstOnly.length > 0 && (
+        <p className="mb-3 text-sm text-slate-600">
+          Also <strong className="text-slate-900">₹{rupees(gstOnlySum)}</strong> GST from {gstOnly.length} GST-only entr
+          {gstOnly.length === 1 ? "y" : "ies"} in {label}, listed on the{" "}
+          <Link to="/purchases" className="font-medium text-brand-700 underline">
+            Purchase bills
+          </Link>{" "}
+          page and in the download. They count on the GST page, but aren't in this table.
+        </p>
+      )}
       {rows.isPending ? (
         <FullPageSpinner />
       ) : rows.isError ? (

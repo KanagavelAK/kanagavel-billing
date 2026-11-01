@@ -16,7 +16,7 @@ from app.core.db import get_db
 from app.parties.models import Company, Supplier
 from app.payments import service as sales_payments
 from app.purchases import service as purchase_payments
-from app.purchases.models import PurchaseBill
+from app.purchases.models import PurchaseBill, PurchaseGstEntry
 from app.reports import service
 from app.storage.paths import fy_start_year
 
@@ -54,6 +54,7 @@ class GstMonthOut(BaseModel):
     purchase_cgst: Decimal
     purchase_sgst: Decimal
     purchase_igst: Decimal
+    purchase_gst_only: Decimal
     purchase_gst: Decimal
     credit_brought: Decimal
     payable: Decimal
@@ -81,6 +82,9 @@ def gst(
         list(db.scalars(select(PurchaseBill).where(PurchaseBill.bill_date < date(fy + 1, 4, 1)))),
         since=keys[0],
         until=keys[-1],
+        gst_only=db.scalars(
+            select(PurchaseGstEntry).where(PurchaseGstEntry.entry_date < date(fy + 1, 4, 1))
+        ),
     )
     now = service.month_key(today)
     months = [
@@ -361,6 +365,8 @@ def years(db: Session = Depends(get_db), settings: Settings = Depends(get_settin
                 db.scalar(select(func.max(Bill.bill_date))),
                 db.scalar(select(func.min(PurchaseBill.bill_date))),
                 db.scalar(select(func.max(PurchaseBill.bill_date))),
+                db.scalar(select(func.min(PurchaseGstEntry.entry_date))),
+                db.scalar(select(func.max(PurchaseGstEntry.entry_date))),
             )
             if d is not None
         ),
