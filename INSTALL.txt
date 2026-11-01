@@ -1,0 +1,96 @@
+INSTALL ON DAD'S PC
+===================
+
+Fresh install, then import his old bills. Allow about an hour, on a PC with good internet.
+You need: his Windows password, your GitHub and Claude logins, and his Gmail login.
+
+
+PART 1: YOU DO THESE BY HAND
+----------------------------
+
+1. Check the PC
+   - Windows 10 or 11, 8 GB memory, at least 20 GB free space.
+   - Note which drives it has (This PC in File Explorer), e.g. C:, D:, E:.
+     Bills and backups are best kept on different drives, so a dead drive can't take both.
+
+2. Install Docker Desktop
+   https://www.docker.com/products/docker-desktop/
+   - Keep "Use WSL 2" ticked. Restart the PC if it asks.
+   - Open Docker Desktop. Accept the terms. Skip signing in.
+   - Settings > General > turn on "Start Docker Desktop when you sign in".
+   - Wait until it says "Engine running".
+   - If it complains about virtualization, that setting must be turned on in the
+     PC's BIOS. Tell Claude the exact message.
+
+3. Install Git for Windows
+   https://git-scm.com/download/win    (all the default choices are fine)
+
+4. Install the Claude desktop app and log in.
+   Make an empty folder, for example D:\KanagavelApp, and open it in the Code tab.
+
+
+PART 2: LET CLAUDE DO THE INSTALL
+---------------------------------
+
+Paste this to Claude on his PC, changing the drives if you need to:
+
+    Download my private repo https://github.com/KanagavelAK/kanagavel-billing into this
+    folder (a browser sign-in to GitHub is fine). Then read CLAUDE.md and INSTALL.txt
+    and start step 11. Bills go in D:/KanagavelData and backups in E:/KanagavelBackups.
+    Stop and ask me before anything that deletes data.
+
+Claude runs start.bat, which builds the app (a few minutes), creates the folders, puts a
+"Kanagavel Enterpreses" shortcut on the desktop and opens the app.
+
+No Claude? Do it yourself: download the repo, edit the two folders in .env.example if needed,
+and double-click start.bat.
+
+
+PART 3: YOU FINISH IN THE BROWSER (http://localhost:8765)
+---------------------------------------------------------
+
+Type passwords yourself. Don't paste them into the chat with Claude.
+
+5. First-time setup
+   - Username, password, recovery email. Write the password down somewhere safe.
+   - Business details: name exactly "Kanagavel Enterpreses", address, phone, GSTIN.
+
+6. Gmail page
+   - Add the Gmail address and a 16-letter App Password (the page explains how to make one).
+   - Leave Sender name empty: it uses the business name.
+   - Send the test email and check it arrives.
+
+7. Import his old bills
+   - Sales bills > Import old bills > Choose year folder. Do one year at a time.
+   - Read the review list before pressing Import.
+   - .xls files must be saved as .xlsx in Excel first.
+
+8. Check the bill number
+   - Sales bills > New bill: the serial number shown should be the next one he expects.
+   - If he has newer bills that weren't imported, set it in Settings > Business.
+
+9. Settings > Materials: import his list of material names, if he has one.
+
+10. Companies: add each company's manager email, for sending bills.
+
+
+PART 4: CHECK IT, THEN THE SURPRISE
+-----------------------------------
+
+11. Make one bill. Open it with Excel preview, then in Excel, and print it.
+    Delete it (it is the latest, so its number comes back).
+
+12. Settings > Backups > Back up now. Check the file appears in the backup folder.
+    Copy it to a pen drive now and then.
+
+13. Restart the PC. Double-click the desktop shortcut. Check his bills are all there.
+
+14. Log out of Claude and GitHub on his PC if you don't want them left signed in.
+
+
+DAILY USE
+---------
+Double-click the "Kanagavel Enterpreses" shortcut. If the PC was asleep and the app won't
+open, double-click it again: it reconnects by itself.
+
+Forgot the password: Forgot password on the login page, or reset-password.bat in the app folder.

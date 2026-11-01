@@ -93,7 +93,7 @@ D:\KanagavelBackups\   (one .zip per night; can be moved to a second drive in .e
 | 8 | Purchase bills (supplier bills with CGST/SGST or IGST worked out from the rate and editable, optional pay-by date, scan in the supplier folder, part payments, amount owed per supplier on the page and dashboard) | done |
 | 9 | Monthly GST dashboard, reports, search, company & supplier analysis (GST page: collected − purchase credit per month, left-over credit carried forward; Reports: sales/purchase registers with search and .csv download, customers/suppliers ranked with share, outstanding, average days to pay, monthly chart; per-company/supplier history; dashboard tiles) | done |
 | 10 | Backup + restore (one zip: database as JSON + all files; daily automatic + Back up now; keep 30; download; add a backup file from another PC; restore with password, safety backup first, older-version backups upgraded) | done |
-| 11 | Install on dad's PC (fresh install; laptop is only for building/testing) + import his old bills | |
+| 11 | Install on dad's PC (fresh install; laptop is only for building/testing) + import his old bills. Follow `INSTALL.txt`. | in progress |
 | Later | Phone access: Tailscale (free) or Cloudflare Tunnel + Access with the student domain. PC must be on. | |
 
 ## Not included

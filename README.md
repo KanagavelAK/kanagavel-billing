@@ -5,6 +5,8 @@ opens in the browser at http://localhost:8765. See [docs/PLAN.md](docs/PLAN.md) 
 
 ## Install on a PC (one time)
 
+Full guide for a new PC, including importing old bills: [INSTALL.txt](INSTALL.txt).
+
 1. Install **Docker Desktop** and, in its Settings → General, turn on
    **"Start Docker Desktop when you sign in"**.
 2. Copy this folder to the PC (for example `D:\KanagavelBilling`).
