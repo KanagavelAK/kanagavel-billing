@@ -107,11 +107,26 @@ body {
 .side-tip {
   animation: side-tip-in 120ms ease-out both;
 }
+
+/* The sidebar panel drifts gently up and down, like a dock. */
+@keyframes dock-float {
+  0%,
+  100% {
+    transform: translateY(-2px);
+  }
+  50% {
+    transform: translateY(2px);
+  }
+}
+.dock-float {
+  animation: dock-float 4s ease-in-out infinite;
+}
 @media (prefers-reduced-motion: reduce) {
   .logo-tile,
   .logo-stroke,
   .welcome-rise,
-  .side-tip {
+  .side-tip,
+  .dock-float {
     animation: none;
     stroke-dashoffset: 0;
   }

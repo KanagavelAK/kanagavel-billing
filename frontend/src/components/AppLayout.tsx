@@ -348,7 +348,7 @@ export function AppLayout() {
       >
         <div
           data-sidebar
-          className="flex w-full min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white/90 shadow-lg backdrop-blur-lg transition-shadow duration-300 hover:shadow-xl"
+          className="dock-float flex w-full min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white/90 shadow-lg backdrop-blur-lg transition-shadow duration-300 hover:shadow-xl"
         >
           <Brand mode={mode} onToggle={toggle} tip={tips.tipFor} />
           <NewButtons mode={mode} tip={tips.tipFor} />
