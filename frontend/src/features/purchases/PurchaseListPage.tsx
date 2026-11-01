@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 
 import { PageHeader } from "../../components/AppLayout";
+import { OrderSwitch, useOrder } from "../../components/SortOrder";
 import { Alert, buttonClasses, FullPageSpinner } from "../../components/ui";
 import { errorMessage } from "../../lib/api";
 import { apiPaise, displayDate, fyLabel, rupees } from "../bills/calc";
@@ -47,14 +48,17 @@ export function PurchaseListPage() {
   const fy = chosenFy ?? years.data?.[0];
   const bills = usePurchases(fy);
   const [search, setSearch] = useState("");
+  const { order, setOrder, arrange } = useOrder("purchases");
 
   const all = bills.data ?? [];
   const term = search.trim().toLowerCase();
-  const shown = term
-    ? all.filter((b) =>
-        [b.bill_number, b.supplier_name, b.description].some((text) => text.toLowerCase().includes(term)),
-      )
-    : all;
+  const shown = arrange(
+    term
+      ? all.filter((b) =>
+          [b.bill_number, b.supplier_name, b.description].some((text) => text.toLowerCase().includes(term)),
+        )
+      : all,
+  );
   const sum = shown.reduce((s, b) => s + apiPaise(b.total), 0);
   const gst = shown.reduce((s, b) => s + gstOf(b), 0);
 
@@ -102,6 +106,7 @@ export function PurchaseListPage() {
             className="block w-full rounded-lg border border-slate-300 bg-white py-2.5 pr-3 pl-10 text-[15px] shadow-sm focus:border-brand-500 focus:outline-2 focus:outline-brand-500/40"
           />
         </div>
+        <OrderSwitch order={order} onChange={setOrder} />
       </div>
 
       {years.isPending || bills.isPending ? (

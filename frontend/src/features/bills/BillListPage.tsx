@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 
 import { PageHeader } from "../../components/AppLayout";
+import { OrderSwitch, useOrder } from "../../components/SortOrder";
 import { Alert, buttonClasses, FullPageSpinner } from "../../components/ui";
 import { errorMessage } from "../../lib/api";
 import { PaymentBadge } from "../payments/PaymentBadge";
@@ -18,12 +19,13 @@ export function BillListPage() {
   const bills = useBills(fy);
   const numbering = useNumbering(fy, fy !== undefined);
   const [search, setSearch] = useState("");
+  const { order, setOrder, arrange } = useOrder("bills");
 
   const all = bills.data ?? [];
   const term = search.trim().toLowerCase();
-  const shown = term
-    ? all.filter((b) => b.number_text.includes(term) || b.company_name.toLowerCase().includes(term))
-    : all;
+  const shown = arrange(
+    term ? all.filter((b) => b.number_text.includes(term) || b.company_name.toLowerCase().includes(term)) : all,
+  );
   const issued = shown.filter((b) => b.status === "issued");
   const sum = issued.reduce((s, b) => s + apiPaise(b.total), 0);
 
@@ -75,6 +77,7 @@ export function BillListPage() {
             className="block w-full rounded-lg border border-slate-300 bg-white py-2.5 pr-3 pl-10 text-[15px] shadow-sm focus:border-brand-500 focus:outline-2 focus:outline-brand-500/40"
           />
         </div>
+        <OrderSwitch order={order} onChange={setOrder} />
       </div>
 
       {years.isPending || bills.isPending ? (
