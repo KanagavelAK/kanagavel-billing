@@ -23,6 +23,7 @@ import { useBusiness } from "../features/business/api";
 import { useEmailSettings } from "../features/mail/api";
 import { usePaymentSummary } from "../features/payments/api";
 import { Logo } from "./Logo";
+import { useSideTips, type TipFor } from "./SideTip";
 import { ThemeSwitch } from "./ThemeSwitch";
 import { Welcome } from "./Welcome";
 
@@ -119,10 +120,16 @@ function onlyIcons(mode: Mode) {
   return `${FADE} opacity-100 lg:opacity-0`;
 }
 
-function NavLinks({ mode, onNavigate }: { mode: Mode; onNavigate?: () => void }) {
+/** Icons lift a little under the mouse and press in when clicked, like a dock. */
+const LIFT =
+  "transition-transform duration-200 ease-out group-hover:-translate-y-0.5 group-hover:scale-110 group-active:scale-95 motion-reduce:transition-none";
+
+type Tips = { tip?: TipFor; hideTip?: () => void };
+
+function NavLinks({ mode, onNavigate, tip, hideTip }: { mode: Mode; onNavigate?: () => void } & Tips) {
   const badges = useBadges();
   return (
-    <nav className="flex-1 space-y-3 overflow-x-hidden overflow-y-auto px-3 py-3" aria-label="Main">
+    <nav className="flex-1 space-y-3 overflow-x-hidden overflow-y-auto px-3 py-3" aria-label="Main" onScroll={hideTip}>
       {NAV.map((group, g) => (
         <div key={g}>
           {group.title && (
@@ -141,14 +148,14 @@ function NavLinks({ mode, onNavigate }: { mode: Mode; onNavigate?: () => void })
                   to={to}
                   end={to === "/"}
                   onClick={onNavigate}
-                  title={mode === "always" ? undefined : label}
+                  {...tip?.(badge ? `${label} · ${badge.title}` : label)}
                   className={({ isActive }) =>
-                    `relative flex items-center gap-3 rounded-lg px-3 py-2 text-[15px] font-medium whitespace-nowrap transition-colors ${
+                    `group relative flex items-center gap-3 rounded-xl px-3 py-2 text-[15px] font-medium whitespace-nowrap transition-colors ${
                       isActive ? "bg-brand-700 text-white" : "text-slate-700 hover:bg-slate-100 hover:text-slate-900"
                     }`
                   }
                 >
-                  <Icon className="size-5 shrink-0" aria-hidden />
+                  <Icon className={`size-5 shrink-0 ${LIFT}`} aria-hidden />
                   <span className={shown(mode)}>{label}</span>
                   {badge && (
                     <>
@@ -175,7 +182,7 @@ function NavLinks({ mode, onNavigate }: { mode: Mode; onNavigate?: () => void })
 }
 
 /** "+ Sales bill" and "+ Purchase". With icons only, the first shrinks to a "+" and the second slides away. */
-function NewButtons({ mode, onNavigate }: { mode: Mode; onNavigate?: () => void }) {
+function NewButtons({ mode, onNavigate, tip }: { mode: Mode; onNavigate?: () => void } & Tips) {
   const grow = "transition-all duration-[400ms] ease-in-out motion-reduce:transition-none";
   const label =
     mode === "always"
@@ -195,19 +202,20 @@ function NewButtons({ mode, onNavigate }: { mode: Mode; onNavigate?: () => void 
       <Link
         to="/bills/new"
         onClick={onNavigate}
-        title="New sales bill"
-        className={`flex min-w-11 grow basis-0 items-center justify-center overflow-hidden rounded-lg bg-brand-700 py-2.5 text-sm font-semibold whitespace-nowrap text-white hover:bg-brand-800 ${grow}`}
+        aria-label="New sales bill"
+        {...tip?.("New sales bill")}
+        className={`group flex min-w-11 grow basis-0 items-center justify-center overflow-hidden rounded-xl bg-brand-700 py-2.5 text-sm font-semibold whitespace-nowrap text-white hover:bg-brand-800 ${grow}`}
       >
-        <Plus className="size-4 shrink-0" aria-hidden />
+        <Plus className={`size-4 shrink-0 ${LIFT}`} aria-hidden />
         <span className={`overflow-hidden ${grow} ${label}`}>&nbsp;Sales bill</span>
       </Link>
       <Link
         to="/purchases/new"
         onClick={onNavigate}
-        title="New purchase bill"
-        className={`flex min-w-0 basis-0 items-center justify-center overflow-hidden rounded-lg py-2.5 text-sm font-semibold whitespace-nowrap text-brand-800 ring-slate-300 hover:bg-slate-50 ${grow} ${second}`}
+        aria-label="New purchase bill"
+        className={`group flex min-w-0 basis-0 items-center justify-center overflow-hidden rounded-xl py-2.5 text-sm font-semibold whitespace-nowrap text-brand-800 ring-slate-300 hover:bg-slate-50 ${grow} ${second}`}
       >
-        <Plus className="size-4 shrink-0" aria-hidden />
+        <Plus className={`size-4 shrink-0 ${LIFT}`} aria-hidden />
         &nbsp;Purchase
       </Link>
     </div>
@@ -215,7 +223,7 @@ function NewButtons({ mode, onNavigate }: { mode: Mode; onNavigate?: () => void 
 }
 
 /** Logo and business name. With ``onToggle`` (sidebar), the logo opens and closes the menu. */
-function Brand({ mode, onToggle }: { mode: Mode; onToggle?: () => void }) {
+function Brand({ mode, onToggle, tip }: { mode: Mode; onToggle?: () => void } & Tips) {
   const name = useBusinessName();
   const logo = <Logo className="size-10" />;
   return (
@@ -224,9 +232,9 @@ function Brand({ mode, onToggle }: { mode: Mode; onToggle?: () => void }) {
         <button
           type="button"
           onClick={onToggle}
-          className="shrink-0 rounded-xl transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 active:scale-95"
-          title="Open or close the menu"
+          className="shrink-0 rounded-xl transition-transform duration-200 ease-out hover:-translate-y-0.5 hover:scale-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 active:scale-95 motion-reduce:transition-none"
           aria-label="Open or close the menu"
+          {...tip?.("Open or close the menu", true)}
         >
           {logo}
         </button>
@@ -246,7 +254,7 @@ function Brand({ mode, onToggle }: { mode: Mode; onToggle?: () => void }) {
   );
 }
 
-function Account({ mode }: { mode: Mode }) {
+function Account({ mode, tip }: { mode: Mode } & Tips) {
   const me = useMe();
   const logout = useLogout();
   const navigate = useNavigate();
@@ -259,10 +267,10 @@ function Account({ mode }: { mode: Mode }) {
       <button
         type="button"
         onClick={onLogout}
-        title="Log out"
-        className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-[15px] font-medium whitespace-nowrap text-slate-700 hover:bg-slate-100"
+        {...tip?.("Log out")}
+        className="group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] font-medium whitespace-nowrap text-slate-700 hover:bg-slate-100"
       >
-        <LogOut className="size-5 shrink-0" aria-hidden /> <span className={shown(mode)}>Log out</span>
+        <LogOut className={`size-5 shrink-0 ${LIFT}`} aria-hidden /> <span className={shown(mode)}>Log out</span>
       </button>
     </div>
   );
@@ -305,12 +313,16 @@ export function AppLayout() {
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const name = useBusinessName();
   const mode: Mode = collapsed === true ? "never" : collapsed === false ? "always" : "wide";
+  const tips = useSideTips(
+    () => mode === "never" || (mode === "wide" && !window.matchMedia("(min-width: 1024px)").matches),
+  );
 
   useEffect(() => {
     document.title = name;
   }, [name]);
 
-  const toggle = () =>
+  const toggle = () => {
+    tips.hide();
     setCollapsed((c) => {
       const now = c ?? !window.matchMedia("(min-width: 1024px)").matches; // what is on screen
       try {
@@ -320,6 +332,7 @@ export function AppLayout() {
       }
       return !now;
     });
+  };
 
   const close = () => setOpen(false);
 
@@ -327,16 +340,22 @@ export function AppLayout() {
     <div className="flex h-full">
       <Welcome name={name} />
 
-      {/* Tablet and up. The width glides, so the page beside it moves smoothly too. */}
+      {/* Tablet and up: a floating panel, like a dock. The width glides, so the page beside it moves smoothly too. */}
       <aside
-        className={`hidden shrink-0 flex-col overflow-hidden border-r border-slate-200 bg-white transition-[width] duration-[400ms] ease-in-out motion-reduce:transition-none md:flex ${
-          mode === "never" ? "w-[76px]" : mode === "always" ? "w-64" : "w-[76px] lg:w-64"
+        className={`hidden shrink-0 py-3 pl-3 transition-[width] duration-[400ms] ease-in-out motion-reduce:transition-none md:flex ${
+          mode === "never" ? "w-[88px]" : mode === "always" ? "w-[268px]" : "w-[88px] lg:w-[268px]"
         }`}
       >
-        <Brand mode={mode} onToggle={toggle} />
-        <NewButtons mode={mode} />
-        <NavLinks mode={mode} />
-        <Account mode={mode} />
+        <div
+          data-sidebar
+          className="flex w-full min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white/90 shadow-lg backdrop-blur-lg transition-shadow duration-300 hover:shadow-xl"
+        >
+          <Brand mode={mode} onToggle={toggle} tip={tips.tipFor} />
+          <NewButtons mode={mode} tip={tips.tipFor} />
+          <NavLinks mode={mode} tip={tips.tipFor} hideTip={tips.hide} />
+          <Account mode={mode} tip={tips.tipFor} />
+        </div>
+        {tips.element}
       </aside>
 
       {/* Phones: the full menu slides in from the left */}
