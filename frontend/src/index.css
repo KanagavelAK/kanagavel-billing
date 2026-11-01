@@ -108,6 +108,12 @@ body {
   animation: side-tip-in 120ms ease-out both;
 }
 
+/* Short screens: the sidebar scrolls, without a wide bar taking room from the icons. */
+.thin-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-slate-300) transparent;
+}
+
 /* The sidebar panel drifts gently up and down, like a dock. */
 @keyframes dock-float {
   0%,

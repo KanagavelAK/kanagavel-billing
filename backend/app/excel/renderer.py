@@ -162,6 +162,11 @@ def render_invoice(doc: InvoiceDocument, template: Path = layout.MASTER_TEMPLATE
     _shrink_to_fit(ws[layout.AMOUNT_IN_WORDS_CELL])  # long lakh/crore wording stays in its box
     for ref in layout.PARTY_NAME_CELLS:
         _shrink_to_fit(ws[ref], one_line=True)
+    # Typed text starting with "=" is text. As a formula, Excel would report the file as damaged.
+    for row in ws.iter_rows():
+        for cell in row:
+            if cell.data_type == "f":
+                cell.data_type = "s"
 
     buffer = io.BytesIO()
     wb.save(buffer)

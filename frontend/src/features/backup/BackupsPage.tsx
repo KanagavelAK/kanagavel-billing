@@ -146,7 +146,7 @@ export function BackupsSettings() {
           <ul className="list-inside list-disc space-y-1 text-sm text-slate-600">
             {automatic && <li>The app also backs up by itself once a day while it's running.</li>}
             <li>The newest {keep} backups are kept; older ones are deleted.</li>
-            <li>For extra safety, now and then copy a backup to a pen drive (Download) or set a second drive in .env.</li>
+            <li>For extra safety, now and then copy a backup to a pen drive (Download).</li>
           </ul>
         </div>
       </Card>

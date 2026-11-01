@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { PageHeader } from "../../components/AppLayout";
 import { Alert, Button, buttonClasses, Card, FullPageSpinner, SelectField, TextAreaField, TextField } from "../../components/ui";
 import { errorMessage } from "../../lib/api";
+import { enterMovesToNext } from "../../lib/forms";
 import { useBusiness } from "../business/api";
 import { gstLines, parsePaise, parseRateHundredths, rupees, todayIso } from "../bills/calc";
 import { useParties, type Party } from "../parties/api";
@@ -172,7 +173,7 @@ function PurchaseForm({
   const money = (paise: number | null) => (paise === null ? "—" : `₹${rupees(paise)}`);
 
   return (
-    <form onSubmit={submit} noValidate className="space-y-6">
+    <form onSubmit={submit} onKeyDown={enterMovesToNext} noValidate className="space-y-6">
       {(problem || save.isError) && <Alert tone="error">{problem ?? errorMessage(save.error)}</Alert>}
 
       <Card title="Bill details">

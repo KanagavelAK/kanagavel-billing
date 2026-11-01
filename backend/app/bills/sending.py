@@ -215,9 +215,12 @@ def send_bill_email(
         excel = settings.data_dir / bill.file_path
         if not excel.is_file():
             business = db.get(BusinessProfile, 1)
-            service.write_file(
-                settings.data_dir, bill.file_path, service.render_bill(bill, business)
-            )
+            try:
+                service.write_file(
+                    settings.data_dir, bill.file_path, service.render_bill(bill, business)
+                )
+            except service.BillFileError as exc:
+                raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from None
         attachments.append(Attachment(excel.name, excel.read_bytes(), XLSX))
     if not attachments:
         raise HTTPException(

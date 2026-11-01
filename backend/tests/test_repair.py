@@ -120,24 +120,28 @@ def _old_style_bill(tmp_path: Path, shape_text: str = "ke") -> bytes:
     wb.save(path)
     drawing = "xl/drawings/drawing1.xml"
     sheet = "xl/worksheets/sheet1.xml"
-    rels = '<Relationship Id="rIdLogo1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/>'
+    rel_ns = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    target = "../drawings/drawing1.xml"
+    rels = f'<Relationship Id="rIdLogo1" Type="{rel_ns}/drawing" Target="{target}"/>'
+    drawing_type = "application/vnd.openxmlformats-officedocument.drawing+xml"
+    override = f'<Override PartName="/{drawing}" ContentType="{drawing_type}"/></Types>'
+    tag = f'<drawing xmlns:r="{rel_ns}" r:id="rIdLogo1"/></worksheet>'
     out = io.BytesIO()
     with zipfile.ZipFile(path) as src, zipfile.ZipFile(out, "w") as dst:
         for name in src.namelist():
             data = src.read(name)
             if name == "[Content_Types].xml":
-                data = data.replace(
-                    b"</Types>",
-                    b'<Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/></Types>',
-                )
+                data = data.replace(b"</Types>", override.encode())
             if name == sheet:
-                data = data.replace(b"</worksheet>", b'<drawing xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rIdLogo1"/></worksheet>')
+                data = data.replace(b"</worksheet>", tag.encode())
             dst.writestr(name, data)
         dst.writestr(drawing, TEXT_BOX.format(text=shape_text))
         dst.writestr(
             "xl/worksheets/_rels/sheet1.xml.rels",
-            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-            + rels + "</Relationships>",
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            + rels
+            + "</Relationships>",
         )
     return out.getvalue()
 

@@ -129,7 +129,11 @@ type Tips = { tip?: TipFor; hideTip?: () => void };
 function NavLinks({ mode, onNavigate, tip, hideTip }: { mode: Mode; onNavigate?: () => void } & Tips) {
   const badges = useBadges();
   return (
-    <nav className="flex-1 space-y-3 overflow-x-hidden overflow-y-auto px-3 py-3" aria-label="Main" onScroll={hideTip}>
+    <nav
+      className="thin-scroll flex-1 space-y-2.5 overflow-x-hidden overflow-y-auto px-3 py-2.5"
+      aria-label="Main"
+      onScroll={hideTip}
+    >
       {NAV.map((group, g) => (
         <div key={g}>
           {group.title && (
@@ -150,7 +154,7 @@ function NavLinks({ mode, onNavigate, tip, hideTip }: { mode: Mode; onNavigate?:
                   onClick={onNavigate}
                   {...tip?.(badge ? `${label} · ${badge.title}` : label)}
                   className={({ isActive }) =>
-                    `group relative flex items-center gap-3 rounded-xl px-3 py-2 text-[15px] font-medium whitespace-nowrap transition-colors ${
+                    `group relative flex items-center gap-3 rounded-xl px-3 py-1.5 text-[15px] font-medium whitespace-nowrap transition-colors ${
                       isActive ? "bg-brand-700 text-white" : "text-slate-700 hover:bg-slate-100 hover:text-slate-900"
                     }`
                   }

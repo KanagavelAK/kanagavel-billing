@@ -237,3 +237,54 @@ def test_list_and_month_stats(logged_in: TestClient, tn: int) -> None:
     ]
     stats = logged_in.get("/api/bills/stats").json()
     assert (Decimal(stats["month_total"]), stats["month_count"]) == (Decimal("29500"), 1)
+
+
+def test_text_starting_with_equals_stays_text(
+    logged_in: TestClient, tn: int, settings: Settings
+) -> None:
+    """As a formula, Excel would report the saved bill as damaged."""
+    item = {"description": "=1+1 rods", "amount": "100"}
+    bill = _bill(logged_in, tn, items=[item])
+    cells = [c for row in _sheet(settings, bill).iter_rows() for c in row]
+    assert not [c.coordinate for c in cells if c.data_type == "f"]
+    assert "=1+1 rods" in [c.value for c in cells]
+
+
+def test_zero_total_refused(logged_in: TestClient, tn: int) -> None:
+    body = {"company_id": tn, "bill_date": "2026-03-02", "items": [{**SERVICE, "amount": "0"}]}
+    response = logged_in.post("/api/bills", json=body)
+    assert response.status_code == 422
+    assert "more than zero" in response.json()["detail"]
+    assert logged_in.get("/api/bills/numbering", params={"fy": 2025}).json()["next_number"] == 1
+
+
+def test_total_cannot_go_below_what_was_received(logged_in: TestClient, tn: int) -> None:
+    bill = _bill(logged_in, tn)
+    pay = {"paid_on": "2026-03-05", "amount": "5000"}
+    assert logged_in.post(f"/api/bills/{bill['id']}/payments", json=pay).status_code == 201
+    body = {
+        "company_id": tn,
+        "bill_date": "2026-03-02",
+        "items": [{"description": "Less", "amount": "100"}],
+    }
+    response = logged_in.put(f"/api/bills/{bill['id']}", json=body)
+    assert response.status_code == 422
+    assert "already received" in response.json()["detail"]
+    assert logged_in.get(f"/api/bills/{bill['id']}").json()["total"] == bill["total"]
+
+
+def test_bill_with_payment_cannot_be_cancelled(logged_in: TestClient, tn: int) -> None:
+    bill = _bill(logged_in, tn)
+    pay = {"paid_on": "2026-03-05", "amount": "5000"}
+    payment = logged_in.post(f"/api/bills/{bill['id']}/payments", json=pay).json()
+    response = logged_in.post(f"/api/bills/{bill['id']}/cancel")
+    assert response.status_code == 409
+    assert logged_in.delete(f"/api/payments/{payment['id']}").status_code == 204
+    assert logged_in.post(f"/api/bills/{bill['id']}/cancel").json()["status"] == "cancelled"
+
+
+def test_very_long_company_name_gives_a_path_excel_can_open(logged_in: TestClient) -> None:
+    long_name = _company(logged_in, {**TN, "name": "Long Company Name " * 6})
+    assert _bill(logged_in, long_name)["number_text"] == "001"
+    relative = service.relative_path_for(2025, "001", "Long Company Name " * 6)
+    assert len("D:/KanagavelData/" + relative) < 218

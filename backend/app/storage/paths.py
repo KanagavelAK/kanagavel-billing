@@ -15,6 +15,9 @@ BILLS = "Bills"
 SIGNED_COPIES = "Signed Copies"
 PURCHASE_BILLS = "Purchase Bills"
 
+# A name appears in both the folder and the file: Excel can't open paths over 218 characters.
+MAX_NAME = 60
+
 _INVALID_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 _RESERVED = {
     "CON",
@@ -29,7 +32,7 @@ _RESERVED = {
 def safe_name(name: str) -> str:
     """Make a company/supplier name safe as a Windows file or folder name."""
     cleaned = _INVALID_CHARS.sub("-", name)
-    cleaned = re.sub(r"\s+", " ", cleaned).strip().rstrip(". ")
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()[:MAX_NAME].rstrip(". ")
     if not cleaned:
         return "Unnamed"
     if cleaned.split(".")[0].upper() in _RESERVED:

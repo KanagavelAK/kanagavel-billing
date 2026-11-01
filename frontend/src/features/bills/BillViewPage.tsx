@@ -172,9 +172,9 @@ export function BillViewPage() {
               />
             </>
           )}
-          {!b.can_delete && b.payments.length > 0 && (
+          {b.payments.length > 0 && (
             <p className="pt-2 text-sm text-slate-500">
-              To delete this bill, first remove its payments.
+              To cancel or delete this bill, first remove its payments.
             </p>
           )}
           {b.can_delete && (

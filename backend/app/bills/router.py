@@ -20,7 +20,7 @@ from app.core.config import Settings, get_settings
 from app.core.db import get_db
 from app.excel.preview import sheet_preview
 from app.parties.models import Company
-from app.payments.service import payment_fields
+from app.payments.service import paid_amount, payment_fields
 from app.storage.paths import fy_start_year
 
 router = APIRouter(prefix="/api/bills", tags=["bills"], dependencies=[Depends(current_user)])
@@ -94,6 +94,20 @@ def _snapshot(bill: Bill) -> dict:
             for i in bill.items
         ],
     }
+
+
+def _check_total(bill: Bill) -> None:
+    if bill.total <= 0:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "The bill total must be more than zero"
+        )
+    received = paid_amount(bill)
+    if bill.total < received:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            f"The total can't be less than what is already received (₹{received}). "
+            "Remove the payment first if it was entered by mistake.",
+        )
 
 
 def _save_file(bill: Bill, business: BusinessProfile, settings: Settings) -> None:
@@ -176,6 +190,7 @@ def create_bill(
         fy=fy, number=service.allocate_number(db, fy), status=ISSUED, created_at=now, updated_at=now
     )
     service.apply_bill(bill, body, company, business)
+    _check_total(bill)
     bill.file_path = service.relative_path(bill)
     db.add(bill)
     db.flush()
@@ -220,6 +235,7 @@ def update_bill(
     before = _snapshot(bill)
     old_path = bill.file_path
     service.apply_bill(bill, body, company, business)
+    _check_total(bill)
     bill.file_path = service.relative_path(bill)
     bill.updated_at = clock.utcnow()
     db.flush()
@@ -243,6 +259,11 @@ def cancel_bill(
     bill_id: int, db: Session = Depends(get_db), settings: Settings = Depends(get_settings)
 ) -> BillOut:
     bill = _bill(db, bill_id)
+    if bill.payments:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "This bill has payments recorded. Remove the payments first, then cancel it.",
+        )
     bill.status = CANCELLED
     bill.updated_at = clock.utcnow()
     audit.record(db, "bill.cancelled", entity_type="bill", entity_id=str(bill.id))

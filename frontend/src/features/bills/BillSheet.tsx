@@ -4,10 +4,11 @@
  */
 
 import { Plus } from "lucide-react";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router";
 
 import { Alert, Button, BrandMark } from "../../components/ui";
+import { enterMovesToNext, useWarnBeforeLeaving } from "../../lib/forms";
 import type { BusinessProfileOut } from "../business/api";
 import type { Material } from "../materials/api";
 import type { Party } from "../parties/api";
@@ -214,12 +215,7 @@ export function BillEditor({
 
   const numbering = useNumbering(fyOf(billDate || todayIso()), !bill);
 
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  useWarnBeforeLeaving(dirty && !pending);
 
   const company = companies.find((c) => String(c.id) === companyId);
   const intraState = company ? company.state_code === business.gstin.slice(0, 2) : null;
@@ -256,7 +252,6 @@ export function BillEditor({
     e.preventDefault();
     setShowErrors(true);
     if (formProblems.length || !company) return;
-    setDirty(false);
     onSubmit({
       company_id: company.id,
       bill_date: billDate,
@@ -285,8 +280,13 @@ export function BillEditor({
   const errorRing = (message?: string) => (message ? "bg-red-50 ring-2 ring-inset ring-red-400" : "");
 
   return (
-    <form onSubmit={submit} noValidate className="space-y-4">
+    <form onSubmit={submit} onKeyDown={enterMovesToNext} noValidate className="space-y-4">
       {error && <Alert tone="error">{error}</Alert>}
+      {billDate > todayIso() && (
+        <Alert tone="info">
+          The bill date is in the future ({displayDate(billDate)}). Check it if that isn't what you meant.
+        </Alert>
+      )}
       {showErrors && formProblems.length > 0 && (
         <Alert tone="error">
           <ul className="list-disc pl-4">
