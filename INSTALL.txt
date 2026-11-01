@@ -4,6 +4,9 @@ INSTALL ON DAD'S PC
 Fresh install, then import his old bills. Allow about an hour, on a PC with good internet.
 You need: his Windows password, your GitHub and Claude logins, and his Gmail login.
 
+"Step 11" means this whole guide: it is the install step in the project plan (docs/PLAN.md).
+It is not item 11 in the list below.
+
 
 PART 1: YOU DO THESE BY HAND
 ----------------------------
