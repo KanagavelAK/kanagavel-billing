@@ -8,7 +8,7 @@ from pathlib import Path
 
 ASSETS = Path(__file__).parent / "assets"
 MASTER_TEMPLATE = ASSETS / "master_template.xlsx"
-LOGO_DRAWING = ASSETS / "logo_drawing.xml"
+LOGO_PICTURE = ASSETS / "logo.png"
 
 SHEET = "Sheet1"
 

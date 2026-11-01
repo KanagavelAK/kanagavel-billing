@@ -55,7 +55,7 @@ def test_generated_bill(tmp_path: Path) -> None:
     assert cells[(34, 15)]["borders"]["left"] == ["medium", "#000000"]
 
     [logo] = sheet["drawings"]
-    assert (logo["kind"], logo["text"], logo["bold"]) == ("shape", "ke", True)
+    assert logo["kind"] == "picture" and logo["src"].startswith("data:image/png;base64,")
     assert logo["x"] < sheet["cols"][0] and 0 < logo["y"] < sum(sheet["rows"][:3])
 
 

@@ -157,17 +157,28 @@ def test_format_identical_to_template(template: Worksheet, items) -> None:
     assert_same_format(ws, template)
 
 
-def test_logo_shape_restored() -> None:
+def test_logo_is_a_picture() -> None:
+    """A picture, not a shape: Gmail, Google Sheets and phones don't draw shapes."""
     xlsx = render_invoice(make_invoice(TN_COMPANY, ONE_SERVICE))
     with zipfile.ZipFile(io.BytesIO(xlsx)) as z:
         names = z.namelist()
         assert "xl/drawings/drawing1.xml" in names
-        assert b"<a:t>ke</a:t>" in z.read("xl/drawings/drawing1.xml")
+        drawing = z.read("xl/drawings/drawing1.xml")
+        assert b"<xdr:pic>" in drawing and b"<xdr:sp " not in drawing
         assert b"../drawings/drawing1.xml" in z.read("xl/worksheets/_rels/sheet1.xml.rels")
+        assert b"../media/logo_ke.png" in z.read("xl/drawings/_rels/drawing1.xml.rels")
+        assert z.read("xl/media/logo_ke.png")[:4] == b"\x89PNG"
         sheet = z.read("xl/worksheets/sheet1.xml")
         assert b'<drawing r:id="rIdLogo1"/>' in sheet
-        assert b"/xl/drawings/drawing1.xml" in z.read("[Content_Types].xml")
+        types = z.read("[Content_Types].xml")
+        assert b"/xl/drawings/drawing1.xml" in types and b'Extension="png"' in types
         assert z.testzip() is None
+
+
+def test_no_spaces_after_the_signature_line() -> None:
+    """Gmail's viewer centres trailing spaces too, which pushes the words out of the cell."""
+    ws = _sheet(render_invoice(make_invoice(TN_COMPANY, ONE_SERVICE)))
+    assert ws["J55"].value == "For Demo Enterprises"
 
 
 def test_too_many_items_rejected() -> None:

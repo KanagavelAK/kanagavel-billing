@@ -165,4 +165,4 @@ def render_invoice(doc: InvoiceDocument, template: Path = layout.MASTER_TEMPLATE
 
     buffer = io.BytesIO()
     wb.save(buffer)
-    return restore_logo(buffer.getvalue(), layout.LOGO_DRAWING.read_bytes())
+    return restore_logo(buffer.getvalue(), layout.LOGO_PICTURE.read_bytes())

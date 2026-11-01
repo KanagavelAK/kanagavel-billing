@@ -1,13 +1,17 @@
-"""Fix two flaws of the original bill template in bills that were saved with it.
+"""Fix flaws of the original bill template in bills that were saved with it.
 
 1. A left border on B14 and J14 only (row 14, nothing above or below) shows as a
    "cursor" line in the middle of the address.
 2. The receiver and consignee names (A13, I13) wrap: a long name takes two lines in a
    one-line box, so only its last word shows. They become one line, shrunk to fit.
+3. The "ke" logo is a text box, which Gmail, Google Sheets and phones don't draw. It
+   becomes a picture of itself, in the same place and size.
+4. The "For <business>" line has hundreds of spaces typed after it. Excel ignores them on
+   wrapped text; Gmail's viewer centres them too, which pushes the words out of the cell.
 
 The master template no longer has these, but bills saved earlier, and old bills typed by
-hand, do. The fix edits only those cells' styles inside the .xlsx's XML. Everything else
-(values, logo shape, print setup) stays byte for byte as it was.
+hand, do. The fix edits only those parts inside the .xlsx's XML. Everything else (print
+setup, other values) stays byte for byte as it was.
 """
 
 import io
@@ -17,11 +21,15 @@ import zipfile
 from pathlib import Path
 
 from app.excel import layout
+from app.excel.logo import shape_to_picture
 
 log = logging.getLogger(__name__)
 
 # (cell, side) pairs; the side is stray when the rows above and below don't have it.
 STRAY = (("B14", "left"), ("J14", "left"))
+# Fewer spaces than this after the text are left alone: they push nothing out of view.
+MANY_SPACES = 20
+_SHARED = "xl/sharedStrings.xml"
 
 
 class _Workbook:
@@ -47,9 +55,13 @@ class _Workbook:
         self.parts[self.sheet_path] = self.sheet.encode("utf-8")
         self.parts["xl/styles.xml"] = self.styles.encode("utf-8")
         out = io.BytesIO()
+        known = {info.filename for info in self.infos}
         with zipfile.ZipFile(out, "w") as z:
             for info in self.infos:
                 z.writestr(info, self.parts[info.filename])
+            for name, data in self.parts.items():
+                if name not in known:
+                    z.writestr(name, data, zipfile.ZIP_DEFLATED)
         return out.getvalue()
 
 
@@ -150,6 +162,67 @@ def _restyle(wb: _Workbook, ref: str, new_xf: str) -> None:
     wb.sheet = wb.sheet[: tag.start()] + new + wb.sheet[tag.end() :]
 
 
+def _wraps(wb: _Workbook, style: int) -> bool:
+    alignment = re.search(r"<alignment\b[^>]*?/?>", _xf(wb, style))
+    return bool(alignment and re.search(r'\bwrapText="(1|true)"', alignment.group(0)))
+
+
+def _cell_wraps(wb: _Workbook, attrs: str) -> bool:
+    style = re.search(r'\bs="(\d+)"', attrs)
+    return _wraps(wb, int(style.group(1)) if style else 0)
+
+
+def _without_spaces(item: str) -> str | None:
+    """A string's XML without the spaces after its text; None when it should stay as it is."""
+    # The last <t>: with mixed formatting, the spaces end the last part.
+    text = re.search(r"<t\b[^>]*>([^<]*)</t>(?!.*</t>)", item, re.S)
+    if not text or not text.group(1).strip():
+        return None
+    kept = text.group(1).rstrip(" ")
+    if len(text.group(1)) - len(kept) < MANY_SPACES:
+        return None
+    return item[: text.start(1)] + kept + item[text.end(1) :]
+
+
+def _trim_spaces(wb: _Workbook) -> bool:
+    """Remove long runs of spaces typed after the text of wrapped cells.
+
+    Excel keeps text in a shared list; bills saved by openpyxl keep it in the cell itself.
+    """
+    trimmed = False
+
+    def in_cell(found: re.Match) -> str:
+        nonlocal trimmed
+        kept = _without_spaces(found.group(2)) if _cell_wraps(wb, found.group(1)) else None
+        if kept is None:
+            return found.group(0)
+        trimmed = True
+        return f"<c{found.group(1)}>{kept}</c>"
+
+    inline = r'<c\b([^>]*\bt="inlineStr"[^>]*)>(.*?)</c>'
+    wb.sheet = re.sub(inline, in_cell, wb.sheet, flags=re.S)
+
+    if _SHARED in wb.parts:
+        used = {
+            int(index)
+            for attrs, index in re.findall(r'<c\b([^>]*\bt="s"[^>]*)>\s*<v>(\d+)</v>', wb.sheet)
+            if _cell_wraps(wb, attrs)
+        }
+        counter = iter(range(len(wb.parts[_SHARED])))
+
+        def in_list(found: re.Match) -> str:
+            nonlocal trimmed
+            kept = _without_spaces(found.group(0)) if next(counter) in used else None
+            if kept is None:
+                return found.group(0)
+            trimmed = True
+            return kept
+
+        shared = wb.parts[_SHARED].decode("utf-8")
+        wb.parts[_SHARED] = re.sub(_element("si"), in_list, shared, flags=re.S).encode("utf-8")
+    return trimmed
+
+
 def _neighbours(ref: str) -> tuple[str, str]:
     col, row = re.match(r"([A-Z]+)(\d+)", ref).groups()
     return f"{col}{int(row) - 1}", f"{col}{int(row) + 1}"
@@ -170,6 +243,10 @@ def repair_bill(content: bytes) -> bytes | None:
         for ref in layout.PARTY_NAME_CELLS:
             if _cell_tag(wb.sheet, ref) and _one_line(wb, ref):
                 fixed = True
+        if shape_to_picture(wb.parts, layout.LOGO_PICTURE.read_bytes()):
+            fixed = True
+        if _trim_spaces(wb):
+            fixed = True
         return wb.save() if fixed else None
     except (KeyError, IndexError, AttributeError, ValueError, zipfile.BadZipFile):
         return None

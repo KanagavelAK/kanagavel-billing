@@ -8,6 +8,7 @@ from openpyxl import load_workbook
 from openpyxl.styles import Border, Side
 
 from app.excel import layout
+from app.excel.preview import sheet_preview
 from app.excel.renderer import render_invoice
 from app.excel.repair import repair_bill, repair_saved_bills
 from tests.sample_data import ONE_SERVICE, TN_COMPANY, make_invoice
@@ -92,3 +93,86 @@ def test_saved_bills_repaired_in_place(tmp_path: Path) -> None:
     assert _left(bill.read_bytes(), "B14") is None
     assert _left(signed.read_bytes(), "B14") == "medium"  # only bill files are touched
     assert repair_saved_bills(tmp_path) == 0
+
+
+TEXT_BOX = (
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+    '<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"'
+    ' xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><xdr:oneCellAnchor>'
+    "<xdr:from><xdr:col>0</xdr:col><xdr:colOff>81273</xdr:colOff><xdr:row>2</xdr:row>"
+    '<xdr:rowOff>224117</xdr:rowOff></xdr:from><xdr:ext cx="1431521" cy="937629"/>'
+    '<xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr id="3" name="Rectangle 2"/><xdr:cNvSpPr/>'
+    '</xdr:nvSpPr><xdr:spPr><a:xfrm><a:off x="81273" y="627529"/><a:ext cx="1431521" cy="937629"/>'
+    '</a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr><xdr:txBody><a:bodyPr/>'
+    "<a:p><a:r><a:rPr/><a:t>{text}</a:t></a:r></a:p></xdr:txBody></xdr:sp><xdr:clientData/>"
+    "</xdr:oneCellAnchor></xdr:wsDr>"
+)
+
+
+def _old_style_bill(tmp_path: Path, shape_text: str = "ke") -> bytes:
+    """A bill as saved before: logo as a text box, spaces typed after the signature line."""
+    wb = load_workbook(io.BytesIO(render_invoice(make_invoice(TN_COMPANY, ONE_SERVICE))))
+    ws = wb[layout.SHEET]
+    ws["J55"].value = f"{ws['J55'].value}{' ' * 255}"
+    ws["B2"].value = "Few spaces kept  "
+    ws["C2"].value = "Not wrapped" + " " * 30
+    path = tmp_path / "plain.xlsx"
+    wb.save(path)
+    drawing = "xl/drawings/drawing1.xml"
+    sheet = "xl/worksheets/sheet1.xml"
+    rels = '<Relationship Id="rIdLogo1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/>'
+    out = io.BytesIO()
+    with zipfile.ZipFile(path) as src, zipfile.ZipFile(out, "w") as dst:
+        for name in src.namelist():
+            data = src.read(name)
+            if name == "[Content_Types].xml":
+                data = data.replace(
+                    b"</Types>",
+                    b'<Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/></Types>',
+                )
+            if name == sheet:
+                data = data.replace(b"</worksheet>", b'<drawing xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rIdLogo1"/></worksheet>')
+            dst.writestr(name, data)
+        dst.writestr(drawing, TEXT_BOX.format(text=shape_text))
+        dst.writestr(
+            "xl/worksheets/_rels/sheet1.xml.rels",
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            + rels + "</Relationships>",
+        )
+    return out.getvalue()
+
+
+def test_text_box_logo_becomes_a_picture_in_the_same_place(tmp_path: Path) -> None:
+    fixed = repair_bill(_old_style_bill(tmp_path))
+    assert fixed is not None
+    with zipfile.ZipFile(io.BytesIO(fixed)) as z:
+        drawing = z.read("xl/drawings/drawing1.xml")
+        assert b"<xdr:pic>" in drawing and b"<xdr:sp " not in drawing
+        assert b"<xdr:colOff>81273</xdr:colOff>" in drawing
+        assert b'<a:ext cx="1431521" cy="937629"/>' in drawing
+        assert z.read("xl/media/logo_ke.png")[:4] == b"\x89PNG"
+        assert b'Extension="png"' in z.read("[Content_Types].xml")
+    sheet = sheet_preview_of(fixed, tmp_path)
+    assert [d["kind"] for d in sheet["drawings"]] == ["picture"]
+    assert repair_bill(fixed) is None  # already clean
+
+
+def test_other_shapes_are_left_alone(tmp_path: Path) -> None:
+    fixed = repair_bill(_old_style_bill(tmp_path, shape_text="Stamp"))
+    with zipfile.ZipFile(io.BytesIO(fixed)) as z:
+        assert b"<a:t>Stamp</a:t>" in z.read("xl/drawings/drawing1.xml")
+        assert "xl/media/logo_ke.png" not in z.namelist()
+
+
+def test_spaces_after_wrapped_text_are_removed(tmp_path: Path) -> None:
+    fixed = repair_bill(_old_style_bill(tmp_path))
+    ws = load_workbook(io.BytesIO(fixed))[layout.SHEET]
+    assert ws["J55"].value == "For Demo Enterprises"
+    assert ws["B2"].value == "Few spaces kept  "
+    assert ws["C2"].value == "Not wrapped" + " " * 30  # only long runs on wrapped cells
+
+
+def sheet_preview_of(content: bytes, tmp_path: Path) -> dict:
+    path = tmp_path / "fixed.xlsx"
+    path.write_bytes(content)
+    return sheet_preview(path)
