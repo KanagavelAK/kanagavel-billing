@@ -6,7 +6,7 @@ import { PageHeader } from "../../components/AppLayout";
 import { OrderSwitch, useOrder } from "../../components/SortOrder";
 import { Alert, buttonClasses, FullPageSpinner } from "../../components/ui";
 import { errorMessage } from "../../lib/api";
-import { apiPaise, displayDate, fyLabel, rupees } from "../bills/calc";
+import { apiPaise, displayDate, fyLabel, fyOf, rupees, todayIso } from "../bills/calc";
 import { useOwed, usePurchases, usePurchaseYears, type PurchaseSummary } from "./api";
 import { PurchaseBadge } from "./PurchaseBadge";
 
@@ -45,7 +45,7 @@ export function PurchaseListPage() {
   const message = (useLocation().state as { message?: string } | null)?.message;
   const years = usePurchaseYears();
   const [chosenFy, setChosenFy] = useState<number>();
-  const fy = chosenFy ?? years.data?.[0];
+  const fy = chosenFy ?? fyOf(todayIso()); // this year, even when a later year has bills dated ahead
   const bills = usePurchases(fy);
   const [search, setSearch] = useState("");
   const { order, setOrder, arrange } = useOrder("purchases");

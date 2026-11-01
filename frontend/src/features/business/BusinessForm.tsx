@@ -64,7 +64,7 @@ export function BusinessForm({
         <TextField
           className="sm:col-span-2"
           label="Business name"
-          placeholder="Kanagavel Enterprises"
+          placeholder="Kanagavel Enterpreses"
           {...register("name")}
           error={errors.name?.message}
         />

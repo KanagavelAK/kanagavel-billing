@@ -12,7 +12,7 @@ opens in the browser at http://localhost:8765. See [docs/PLAN.md](docs/PLAN.md) 
    - creates the settings file `.env` (with a random database password),
    - creates the data and backup folders,
    - builds and starts the app (takes a few minutes the first time),
-   - puts a **Kanagavel Billing** shortcut on the desktop and opens the app.
+   - puts a **Kanagavel Enterpreses** shortcut on the desktop and opens the app.
 4. In the browser, complete the first-time setup: username, password, recovery email and
    business details.
 
@@ -22,7 +22,7 @@ If a drive doesn't exist, `start.bat` opens `.env` in Notepad so you can change 
 
 ## Daily use
 
-Double-click the **Kanagavel Billing** desktop shortcut. It starts Docker and the app if
+Double-click the **Kanagavel Enterpreses** desktop shortcut. It starts Docker and the app if
 needed and opens the browser.
 
 | File | What it does |

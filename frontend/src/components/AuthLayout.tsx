@@ -15,7 +15,7 @@ export function AuthLayout({
   children: ReactNode;
   wide?: boolean;
 }) {
-  const name = useSetupStatus().data?.business_name || "Kanagavel Enterprises";
+  const name = useSetupStatus().data?.business_name || "Kanagavel Enterpreses";
   return (
     <div className="flex min-h-full flex-col items-center justify-center px-4 py-10">
       <div className={`w-full ${wide ? "max-w-2xl" : "max-w-md"}`}>

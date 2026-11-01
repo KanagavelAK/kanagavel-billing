@@ -83,7 +83,7 @@ function readCollapsed(): boolean | null {
 }
 
 function useBusinessName() {
-  return useBusiness().data?.name || "Kanagavel Enterprises";
+  return useBusiness().data?.name || "Kanagavel Enterpreses";
 }
 
 /** Red count on Payments, "Set up" on Gmail. */

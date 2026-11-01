@@ -1,4 +1,4 @@
 @echo off
-title Kanagavel Billing
+title Kanagavel Enterpreses
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\windows\start.ps1"
 if errorlevel 1 pause

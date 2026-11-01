@@ -173,7 +173,9 @@ function Wait-ForApp([int]$Seconds = 180) {
 
 function Ensure-DesktopShortcut {
     $desktop = [Environment]::GetFolderPath('Desktop')
-    $link = Join-Path $desktop 'Kanagavel Billing.lnk'
+    $link = Join-Path $desktop 'Kanagavel Enterpreses.lnk'
+    $oldLink = Join-Path $desktop 'Kanagavel Billing.lnk'  # its earlier name
+    if (Test-Path $oldLink) { Remove-Item $oldLink }
     $created = -not (Test-Path $link)
     $shell = New-Object -ComObject WScript.Shell
     $shortcut = $shell.CreateShortcut($link)
@@ -182,7 +184,7 @@ function Ensure-DesktopShortcut {
     $shortcut.WindowStyle = 1  # normal window, so progress and errors are visible
     $icon = Join-Path $PSScriptRoot 'kanagavel.ico'
     if (Test-Path $icon) { $shortcut.IconLocation = "$icon,0" }
-    $shortcut.Description = 'Open Kanagavel Billing'
+    $shortcut.Description = 'Open Kanagavel Enterpreses'
     $shortcut.Save()
     if ($created) { Write-Host "Desktop shortcut created: $link" }
 }

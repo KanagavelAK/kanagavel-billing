@@ -82,11 +82,7 @@ def _out(db: Session, bill: PurchaseBill, settings: Settings) -> PurchaseOut:
     )
 
 
-def _apply(db: Session, bill: PurchaseBill, body: PurchaseIn, today: date) -> None:
-    if body.bill_date > today:
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT, "The bill date can't be in the future"
-        )
+def _apply(db: Session, bill: PurchaseBill, body: PurchaseIn) -> None:
     supplier = _supplier(db, body.supplier_id)
     fy = fy_start_year(body.bill_date)
     clash = db.scalar(
@@ -204,7 +200,7 @@ def create_purchase(
 ) -> PurchaseOut:
     now = clock.utcnow()
     bill = PurchaseBill(scan_path="", created_at=now, updated_at=now)
-    _apply(db, bill, body, _today(settings))
+    _apply(db, bill, body)
     db.add(bill)
     db.flush()
     audit.record(
@@ -231,7 +227,7 @@ def update_purchase(
 ) -> PurchaseOut:
     bill = _bill(db, bill_id)
     before = _snapshot(bill)
-    _apply(db, bill, body, _today(settings))
+    _apply(db, bill, body)
     bill.updated_at = clock.utcnow()
     if bill.scan_path:  # keep the scan named after the (maybe changed) supplier, number, year
         new_scan = service.scan_path(bill, extension(bill.scan_path))

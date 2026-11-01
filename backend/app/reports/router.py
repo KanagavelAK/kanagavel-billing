@@ -5,7 +5,7 @@ from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.auth.deps import current_user
@@ -348,15 +348,21 @@ def supplier_history(
     return _history(supplier, _purchases(db), start, end)
 
 
-@router.get("/first-year")
-def first_year(db: Session = Depends(get_db), settings: Settings = Depends(get_settings)) -> int:
-    """The earliest financial year with any bill (for the year pickers)."""
-    firsts = [
-        d
-        for d in (
-            db.scalar(select(Bill.bill_date).order_by(Bill.bill_date).limit(1)),
-            db.scalar(select(PurchaseBill.bill_date).order_by(PurchaseBill.bill_date).limit(1)),
-        )
-        if d is not None
+@router.get("/years")
+def years(db: Session = Depends(get_db), settings: Settings = Depends(get_settings)) -> list[int]:
+    """Financial years for the year pickers, newest first: the earliest bill's year up to the
+    latest bill's (bills can be dated ahead, even into next year), and always this year."""
+    days = [
+        _today(settings),
+        *(
+            d
+            for d in (
+                db.scalar(select(func.min(Bill.bill_date))),
+                db.scalar(select(func.max(Bill.bill_date))),
+                db.scalar(select(func.min(PurchaseBill.bill_date))),
+                db.scalar(select(func.max(PurchaseBill.bill_date))),
+            )
+            if d is not None
+        ),
     ]
-    return fy_start_year(min(firsts) if firsts else _today(settings))
+    return list(range(fy_start_year(max(days)), fy_start_year(min(days)) - 1, -1))

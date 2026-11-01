@@ -8,14 +8,14 @@ import { Alert, buttonClasses, FullPageSpinner } from "../../components/ui";
 import { errorMessage } from "../../lib/api";
 import { PaymentBadge } from "../payments/PaymentBadge";
 import { excelUrl, useBills, useBillYears, useNumbering } from "./api";
-import { apiPaise, displayDate, fyLabel, rupees } from "./calc";
+import { apiPaise, displayDate, fyLabel, fyOf, rupees, todayIso } from "./calc";
 
 export function BillListPage() {
   const navigate = useNavigate();
   const message = (useLocation().state as { message?: string } | null)?.message;
   const years = useBillYears();
   const [chosenFy, setChosenFy] = useState<number>();
-  const fy = chosenFy ?? years.data?.[0];
+  const fy = chosenFy ?? fyOf(todayIso()); // this year, even when a later year has bills dated ahead
   const bills = useBills(fy);
   const numbering = useNumbering(fy, fy !== undefined);
   const [search, setSearch] = useState("");

@@ -201,7 +201,7 @@ function PurchaseForm({
             ))}
           </SelectField>
           <TextField label="Supplier's bill no." value={values.bill_number} onChange={set("bill_number")} maxLength={40} />
-          <TextField label="Bill date" type="date" max={todayIso()} value={values.bill_date} onChange={set("bill_date")} />
+          <TextField label="Bill date" type="date" value={values.bill_date} onChange={set("bill_date")} />
           <TextField
             label="Pay by (optional)"
             type="date"

@@ -122,8 +122,9 @@ export function useGstYear(fy: number | undefined) {
   });
 }
 
-export function useFirstYear() {
-  return useQuery({ queryKey: ["reports", "first-year"], queryFn: () => api<number>("/reports/first-year") });
+/** Financial years to choose from, newest first (future ones when bills are dated ahead). */
+export function useReportYears() {
+  return useQuery({ queryKey: ["reports", "years"], queryFn: () => api<number[]>("/reports/years"), staleTime: 0 });
 }
 
 export function useSalesRegister(period: Period) {

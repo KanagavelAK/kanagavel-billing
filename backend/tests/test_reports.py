@@ -1,8 +1,11 @@
 """GST by month, registers, and customer / supplier analysis (all made-up data)."""
 
+from datetime import date, timedelta
+
 import pytest
 from fastapi.testclient import TestClient
 
+from app.storage.paths import fy_start_year
 from tests.test_bills import KA, TN, _bill, _company
 from tests.test_purchases import _supplier
 
@@ -140,8 +143,56 @@ def test_party_history(logged_in: TestClient, data: dict) -> None:
     assert [b["number"] for b in supplier["bill_list"]] == ["P2", "P1"]
 
     assert logged_in.get("/api/reports/customers/9999", params=FY).status_code == 404
-    assert logged_in.get("/api/reports/first-year").json() == 2026
+    assert logged_in.get("/api/reports/years").json()[-1] == 2026
 
 
 def test_requires_login(client: TestClient) -> None:
     assert client.get("/api/reports/gst", params={"fy": 2026}).status_code == 401
+
+
+def test_bills_dated_ahead_are_counted_and_reachable(logged_in: TestClient) -> None:
+    """Bills are often dated ahead: nothing may hide them, even in a later financial year."""
+    today = date.today()
+    tn = _company(logged_in, TN)
+    steel = _supplier(logged_in, {**TN, "name": "Sample Steel Mart"})
+
+    # Next financial year's April: no earlier bills, so it starts its own numbers at 001.
+    fy = fy_start_year(today)
+    ahead = date(fy + 1, 4, 20)
+    bill = _bill(logged_in, tn, bill_date=ahead.isoformat())
+    assert (bill["fy"], bill["number_text"]) == (fy + 1, "001")
+    purchase = _purchase(
+        logged_in, steel, "P9", ahead.isoformat(), taxable="1000", cgst="90", sgst="90"
+    )
+    assert purchase["fy"] == fy + 1
+
+    assert logged_in.get("/api/reports/years").json() == [fy + 1, fy]
+    year = logged_in.get("/api/reports/gst", params={"fy": fy + 1}).json()
+    april = next(m for m in year["months"] if m["month"] == f"{fy + 1}-04")
+    assert april["future"] is True
+    assert april["sales_gst"] == "4500.00" and april["purchase_gst"] == "180.00"
+    period = {"start": f"{fy + 1}-04-01", "end": f"{fy + 2}-03-31"}
+    sales = logged_in.get("/api/reports/sales", params=period).json()
+    assert [row["number_text"] for row in sales] == ["001"]
+
+
+def test_this_months_sales_include_bills_dated_later_this_month(logged_in: TestClient) -> None:
+    today = date.today()
+    tn = _company(logged_in, TN)
+    # The last day of this month, which is ahead of today on most days.
+    last_day = (today.replace(day=1) + timedelta(days=32)).replace(day=1) - timedelta(days=1)
+    _bill(logged_in, tn, bill_date=last_day.isoformat())
+    stats = logged_in.get("/api/bills/stats").json()
+    assert stats["month_count"] == 1
+
+
+def test_a_received_payment_is_recorded_on_a_bill_dated_ahead(logged_in: TestClient) -> None:
+    today = date.today()
+    tn = _company(logged_in, TN)
+    bill = _bill(logged_in, tn, bill_date=(today + timedelta(days=20)).isoformat())
+    paid = logged_in.post(
+        f"/api/bills/{bill['id']}/payments",
+        json={"paid_on": today.isoformat(), "amount": bill["total"]},
+    )
+    assert paid.status_code == 201
+    assert logged_in.get(f"/api/bills/{bill['id']}").json()["payment_status"] == "paid"

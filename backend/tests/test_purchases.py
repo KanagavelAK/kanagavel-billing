@@ -86,7 +86,6 @@ def test_create_and_list(logged_in: TestClient, steel: int, paints: int) -> None
     [
         ({"taxable": "0", "cgst": "0", "sgst": "0", "other_charges": "0"}, "more than zero"),
         ({"due_date": "2026-05-01"}, "pay-by date"),
-        ({"bill_date": "2999-01-01"}, "future"),
         ({"bill_number": ""}, "at least 1"),
         ({"supplier_id": 9999}, "supplier"),
     ],

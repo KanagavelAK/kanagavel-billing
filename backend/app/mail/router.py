@@ -103,7 +103,9 @@ def save_email_settings(
     if body.app_password:
         saved.app_password = body.app_password
     business = db.get(BusinessProfile, 1)
-    saved.from_name = body.from_name or (business.name if business else "")
+    # Customers see this as the sender: an email address here shows them nothing useful.
+    typed = "" if "@" in body.from_name else body.from_name
+    saved.from_name = typed or (business.name if business else "")
     saved.updated_at = clock.utcnow()
     audit.record(db, "email_settings.saved", gmail_address=body.gmail_address)
     db.commit()

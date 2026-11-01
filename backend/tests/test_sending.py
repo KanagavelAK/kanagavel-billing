@@ -268,3 +268,16 @@ def test_smtp_errors_become_plain_messages(monkeypatch) -> None:
         monkeypatch.setattr(smtplib, "SMTP", FakeSMTP)
         with pytest.raises(MailError, match=expected):
             SmtpMailer(config).send(email)
+
+
+def test_email_address_as_sender_name_becomes_the_business_name(logged_in: TestClient) -> None:
+    """Customers see this as the sender."""
+    saved = logged_in.put(
+        "/api/email-settings",
+        json={
+            "gmail_address": "owner@gmail.com",
+            "app_password": "abcdabcdabcdabcd",
+            "from_name": "owner@gmail.com",
+        },
+    ).json()
+    assert saved["from_name"] == "Demo Enterprises"

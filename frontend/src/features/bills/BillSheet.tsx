@@ -282,11 +282,6 @@ export function BillEditor({
   return (
     <form onSubmit={submit} onKeyDown={enterMovesToNext} noValidate className="space-y-4">
       {error && <Alert tone="error">{error}</Alert>}
-      {billDate > todayIso() && (
-        <Alert tone="info">
-          The bill date is in the future ({displayDate(billDate)}). Check it if that isn't what you meant.
-        </Alert>
-      )}
       {showErrors && formProblems.length > 0 && (
         <Alert tone="error">
           <ul className="list-disc pl-4">

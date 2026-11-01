@@ -4,7 +4,7 @@ import { PageHeader } from "../../components/AppLayout";
 import { Alert, Card, FullPageSpinner } from "../../components/ui";
 import { errorMessage } from "../../lib/api";
 import { apiPaise, fyLabel, fyOf, rupees, todayIso } from "../bills/calc";
-import { useFirstYear, useGstYear, type GstMonth } from "./api";
+import { useGstYear, useReportYears, type GstMonth } from "./api";
 import { GstBars } from "./charts";
 
 const money = (text: string) => rupees(apiPaise(text));
@@ -19,8 +19,16 @@ function Headline({ label, value, note, strong = false }: { label: string; value
   );
 }
 
+/** Months up to today, and on to the last month with a bill dated ahead. */
+function monthsToShow(months: GstMonth[]) {
+  const last = months.findLastIndex(
+    (m) => !m.future || apiPaise(m.sales_taxable) !== 0 || apiPaise(m.purchase_taxable) !== 0,
+  );
+  return months.slice(0, last + 1);
+}
+
 function MonthTable({ months, current }: { months: GstMonth[]; current: string }) {
-  const shown = months.filter((m) => !m.future);
+  const shown = monthsToShow(months);
   return (
     <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
       <table className="w-full min-w-[720px] text-right text-[15px] tabular-nums">
@@ -43,6 +51,7 @@ function MonthTable({ months, current }: { months: GstMonth[]; current: string }
                 <td className="px-4 py-3 text-left font-medium text-slate-900">
                   {m.label}
                   {m.month === current && <span className="ml-2 text-xs font-normal text-slate-500">(so far)</span>}
+                  {m.future && <span className="ml-2 text-xs font-normal text-slate-500">(dated ahead)</span>}
                 </td>
                 <td className="px-3 py-3">{money(m.sales_taxable)}</td>
                 <td className="px-3 py-3" title={collected}>
@@ -70,10 +79,9 @@ function MonthTable({ months, current }: { months: GstMonth[]; current: string }
 export function GstPage() {
   const today = todayIso();
   const current = fyOf(today);
-  const first = useFirstYear().data ?? current;
   const [fy, setFy] = useState(current);
   const year = useGstYear(fy);
-  const years = Array.from({ length: Math.max(current - first + 1, 1) }, (_, i) => current - i);
+  const years = useReportYears().data ?? [current];
 
   const months = year.data?.months ?? [];
   const now = year.data?.current_month ?? today.slice(0, 7);
@@ -124,14 +132,12 @@ export function GstPage() {
 
           <Card title="Month by month">
             <GstBars
-              data={months
-                .filter((m) => !m.future)
-                .map((m) => ({
-                  label: m.label.slice(0, 3),
-                  collected: apiPaise(m.sales_gst),
-                  credit: apiPaise(m.purchase_gst),
-                  payable: apiPaise(m.payable),
-                }))}
+              data={monthsToShow(months).map((m) => ({
+                label: m.label.slice(0, 3),
+                collected: apiPaise(m.sales_gst),
+                credit: apiPaise(m.purchase_gst),
+                payable: apiPaise(m.payable),
+              }))}
             />
           </Card>
 

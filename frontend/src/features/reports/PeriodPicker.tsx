@@ -1,7 +1,7 @@
 import { useSearchParams } from "react-router";
 
 import { displayDate, fyLabel, fyOf, todayIso } from "../bills/calc";
-import { useFirstYear, type Period } from "./api";
+import { useReportYears, type Period } from "./api";
 
 type Mode = "fy" | "month" | "custom";
 
@@ -42,9 +42,7 @@ const control =
 export function PeriodPicker() {
   const [params, setParams] = useSearchParams();
   const { mode, period } = usePeriod();
-  const first = useFirstYear().data ?? fyOf(todayIso());
-  const current = fyOf(todayIso());
-  const years = Array.from({ length: Math.max(current - first + 1, 1) }, (_, i) => current - i);
+  const years = useReportYears().data ?? [fyOf(todayIso())];
 
   const update = (changes: Record<string, string>) => {
     const next = new URLSearchParams(params);
@@ -80,7 +78,6 @@ export function PeriodPicker() {
           <input
             type="month"
             value={period.start.slice(0, 7)}
-            max={todayIso().slice(0, 7)}
             onChange={(e) => e.target.value && update({ month: e.target.value })}
             className={control}
           />

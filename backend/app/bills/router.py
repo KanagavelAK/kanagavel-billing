@@ -1,5 +1,5 @@
 import zipfile
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -131,7 +131,9 @@ def list_years(
 def stats(db: Session = Depends(get_db), settings: Settings = Depends(get_settings)) -> BillStats:
     today = local_today(settings)
     month_start = today.replace(day=1)
-    in_month = (Bill.bill_date >= month_start, Bill.bill_date <= today, Bill.status == ISSUED)
+    next_month = (month_start + timedelta(days=32)).replace(day=1)
+    # The whole month: bills are often dated ahead, later in the month.
+    in_month = (Bill.bill_date >= month_start, Bill.bill_date < next_month, Bill.status == ISSUED)
     total, count = db.execute(
         select(func.coalesce(func.sum(Bill.total), 0), func.count()).where(*in_month)
     ).one()
