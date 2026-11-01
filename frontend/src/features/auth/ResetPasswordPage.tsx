@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import { AuthLayout } from "../../components/AuthLayout";
 import { Alert, Button, TextField } from "../../components/ui";
-import { errorMessage } from "../../lib/api";
+import { ApiError, errorMessage } from "../../lib/api";
 import { useResetPassword } from "./api";
 import { passwordPair, passwordsMatch, passwordsMatchError } from "./schemas";
 
@@ -52,9 +52,11 @@ export function ResetPasswordPage() {
         {reset.isError && (
           <Alert tone="error">
             {errorMessage(reset.error)}{" "}
-            <Link to="/forgot-password" className="font-medium underline">
-              Get a new link
-            </Link>
+            {reset.error instanceof ApiError && reset.error.status === 400 && (
+              <Link to="/forgot-password" className="font-medium underline">
+                Get a new link
+              </Link>
+            )}
           </Alert>
         )}
         <TextField

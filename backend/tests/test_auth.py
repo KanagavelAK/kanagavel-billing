@@ -2,7 +2,7 @@ import re
 
 from fastapi.testclient import TestClient
 
-from app.auth.service import MAX_FAILED_LOGINS, MAX_RESET_EMAILS_PER_HOUR
+from app.auth.service import MAX_FAILED_LOGINS, MAX_RESET_EMAILS_PER_HOUR, mask_email
 from app.core.config import Settings
 from tests.conftest import SETUP, FakeClock, FakeMailer
 
@@ -58,6 +58,7 @@ def test_forgot_password_full_flow(logged_in: TestClient, mailer: FakeMailer) ->
 
     response = logged_in.post("/api/auth/forgot-password", json={"identifier": "owner@example.com"})
     assert response.status_code == 200
+    assert response.json()["message"] == "A reset link was sent to ow…@example.com."
     assert mailer.sent[-1].to == "owner@example.com"
     assert "http://localhost:8080/reset-password?token=" in mailer.sent[-1].body
     token = _reset_token(mailer)
@@ -78,13 +79,36 @@ def test_forgot_password_full_flow(logged_in: TestClient, mailer: FakeMailer) ->
     assert reuse.status_code == 400
 
 
-def test_unknown_identifier_sends_nothing_but_looks_the_same(
-    logged_in: TestClient, mailer: FakeMailer
-) -> None:
-    known = logged_in.post("/api/auth/forgot-password", json={"identifier": "owner"})
+def test_unknown_identifier_says_so(logged_in: TestClient, mailer: FakeMailer) -> None:
     unknown = logged_in.post("/api/auth/forgot-password", json={"identifier": "who@example.com"})
-    assert known.json() == unknown.json()
+    assert unknown.status_code == 404
+    assert "No account" in unknown.json()["detail"]
+    assert mailer.sent == []
+    known = logged_in.post("/api/auth/forgot-password", json={"identifier": " OWNER "})
+    assert known.status_code == 200
     assert len(mailer.sent) == 1
+
+
+def test_masked_email() -> None:
+    assert mask_email("kanagavel.sample@gmail.com") == "kana…le@gmail.com"
+    assert mask_email("ab@example.com") == "ab…@example.com"
+
+
+def test_new_password_must_differ_from_current(logged_in: TestClient, mailer: FakeMailer) -> None:
+    same = {"current_password": LOGIN["password"], "new_password": LOGIN["password"]}
+    response = logged_in.post("/api/auth/change-password", json=same)
+    assert response.status_code == 409
+    assert "same as your current password" in response.json()["detail"]
+
+    logged_in.post("/api/auth/forgot-password", json={"identifier": "owner"})
+    token = _reset_token(mailer)
+    reset = {"token": token, "new_password": LOGIN["password"]}
+    response = logged_in.post("/api/auth/reset-password", json=reset)
+    assert response.status_code == 409
+    assert "same as your current password" in response.json()["detail"]
+    # The link still works for a different password.
+    reset["new_password"] = "brand-new-pass-2"
+    assert logged_in.post("/api/auth/reset-password", json=reset).status_code == 200
 
 
 def test_reset_link_expires(
@@ -100,9 +124,11 @@ def test_reset_link_expires(
 
 
 def test_reset_emails_are_rate_limited(logged_in: TestClient, mailer: FakeMailer) -> None:
-    for _ in range(MAX_RESET_EMAILS_PER_HOUR + 2):
+    for _ in range(MAX_RESET_EMAILS_PER_HOUR):
         response = logged_in.post("/api/auth/forgot-password", json={"identifier": "owner"})
         assert response.status_code == 200
+    response = logged_in.post("/api/auth/forgot-password", json={"identifier": "owner"})
+    assert response.status_code == 429
     assert len(mailer.sent) == MAX_RESET_EMAILS_PER_HOUR
 
 

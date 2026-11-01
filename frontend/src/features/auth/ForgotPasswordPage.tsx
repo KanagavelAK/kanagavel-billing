@@ -53,8 +53,8 @@ export function ForgotPasswordPage() {
         <div className="space-y-4">
           <Alert tone="success">{forgot.data.message}</Alert>
           <p className="text-[15px] text-slate-600">
-            Open the link in the email within 30 minutes. If it doesn't arrive, check the spam
-            folder.
+            Open the link in that email within 30 minutes. If it doesn't arrive in a few minutes,
+            check the spam folder.
           </p>
           {backToLogin}
         </div>

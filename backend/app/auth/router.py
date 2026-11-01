@@ -69,6 +69,9 @@ def me(user: User = Depends(current_user)) -> Me:
     return Me.model_validate(user)
 
 
+SAME_PASSWORD = "The new password is the same as your current password. Choose a different one."
+
+
 @router.post("/forgot-password")
 def forgot_password(
     body: ForgotPasswordRequest,
@@ -84,7 +87,18 @@ def forgot_password(
             "Reset the password on the office computer with reset-password.bat.",
         )
     try:
-        service.request_password_reset(db, body.identifier, mailer, settings.app_base_url)
+        sent_to = service.request_password_reset(db, body.identifier, mailer, settings.app_base_url)
+    except service.UnknownIdentifier:
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND,
+            "No account has that username or recovery email. Check the spelling and try again.",
+        ) from None
+    except service.TooManyResetEmails:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            f"{service.MAX_RESET_EMAILS_PER_HOUR} reset emails were already sent in the last hour. "
+            "Use the newest one, or try again later.",
+        ) from None
     except MailError:
         db.rollback()
         audit.record(db, "auth.password_reset_email_failed")
@@ -93,9 +107,7 @@ def forgot_password(
             status.HTTP_502_BAD_GATEWAY,
             "The email could not be sent. Check the internet connection and the Gmail settings.",
         ) from None
-    return Message(
-        message="If the details match, a reset link has been sent to the recovery email."
-    )
+    return Message(message=f"A reset link was sent to {sent_to}.")
 
 
 @router.post("/reset-password")
@@ -107,6 +119,8 @@ def reset_password(body: ResetPasswordRequest, db: Session = Depends(get_db)) ->
             status.HTTP_400_BAD_REQUEST,
             "This reset link is invalid or has expired. Ask for a new one.",
         ) from None
+    except service.SamePassword:
+        raise HTTPException(status.HTTP_409_CONFLICT, SAME_PASSWORD) from None
     return Message(message="Password changed. You can log in now.")
 
 
@@ -119,7 +133,10 @@ def change_password(
 ) -> Message:
     if not verify_password(user.password_hash, body.current_password):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Current password is wrong")
-    service.set_password(db, user, body.new_password)
+    try:
+        service.set_password(db, user, body.new_password)
+    except service.SamePassword:
+        raise HTTPException(status.HTTP_409_CONFLICT, SAME_PASSWORD) from None
     service.end_other_sessions(db, user, keep_token=request.cookies.get(SESSION_COOKIE))
     audit.record(db, "auth.password_changed")
     db.commit()

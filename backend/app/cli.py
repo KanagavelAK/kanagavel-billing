@@ -27,6 +27,9 @@ def reset_password() -> int:
             if len(password) < MIN_PASSWORD_LENGTH:
                 print(f"Use at least {MIN_PASSWORD_LENGTH} characters.")
                 continue
+            if auth.is_current_password(user, password):
+                print("That is the current password. Choose a different one.")
+                continue
             if getpass("Type it again: ") != password:
                 print("The two passwords don't match. Try again.")
                 continue

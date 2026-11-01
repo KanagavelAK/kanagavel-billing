@@ -33,6 +33,18 @@ class InvalidResetToken(Exception):
     """Reset link is wrong, already used, or expired."""
 
 
+class SamePassword(Exception):
+    """The new password is the one already in use."""
+
+
+class UnknownIdentifier(Exception):
+    """Neither the username nor the recovery email."""
+
+
+class TooManyResetEmails(Exception):
+    """Already sent the most reset emails allowed this hour."""
+
+
 def _hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
@@ -105,22 +117,39 @@ def end_other_sessions(db: Session, user: User, keep_token: str | None = None) -
     db.execute(query)
 
 
+def is_current_password(user: User, password: str) -> bool:
+    return verify_password(user.password_hash, password)
+
+
 def set_password(db: Session, user: User, new_password: str) -> None:
+    """Raises SamePassword if ``new_password`` is the current one."""
+    if is_current_password(user, new_password):
+        raise SamePassword
     user.password_hash = hash_password(new_password)
     user.password_changed_at = clock.utcnow()
     user.failed_login_count = 0
     user.locked_until = None
 
 
-def request_password_reset(db: Session, identifier: str, mailer: Mailer, base_url: str) -> None:
+def mask_email(email: str) -> str:
+    """Enough of the address to recognise it: "kana…ak@gmail.com"."""
+    name, _, domain = email.partition("@")
+    shown = f"{name[:4]}…{name[-2:]}" if len(name) > 7 else f"{name[:2]}…"
+    return f"{shown}@{domain}"
+
+
+def request_password_reset(db: Session, identifier: str, mailer: Mailer, base_url: str) -> str:
     """Email a reset link if ``identifier`` is the username or recovery email.
 
-    Says nothing about whether it matched; silently limited to a few emails per hour.
+    Returns the masked address it went to. Single-user app on the owner's own computer: saying
+    plainly when nothing matched helps more than hiding it (decided with the owner).
     """
     user = get_user(db)
     wanted = identifier.strip().lower()
     if user is None or wanted not in {user.username.lower(), user.recovery_email.lower()}:
-        return
+        audit.record(db, "auth.password_reset_unknown")
+        db.commit()
+        raise UnknownIdentifier
     now = clock.utcnow()
     recent = db.scalar(
         select(func.count())
@@ -130,7 +159,7 @@ def request_password_reset(db: Session, identifier: str, mailer: Mailer, base_ur
     if recent >= MAX_RESET_EMAILS_PER_HOUR:
         audit.record(db, "auth.password_reset_rate_limited")
         db.commit()
-        return
+        raise TooManyResetEmails
 
     token = secrets.token_urlsafe(32)
     db.add(
@@ -158,6 +187,7 @@ def request_password_reset(db: Session, identifier: str, mailer: Mailer, base_ur
     )
     audit.record(db, "auth.password_reset_requested")
     db.commit()
+    return mask_email(user.recovery_email)
 
 
 def reset_password(db: Session, token: str, new_password: str) -> None:
