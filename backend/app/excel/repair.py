@@ -21,7 +21,7 @@ import zipfile
 from pathlib import Path
 
 from app.excel import layout
-from app.excel.logo import shape_to_picture
+from app.excel.logo import add_signature, shape_to_picture
 
 log = logging.getLogger(__name__)
 
@@ -250,6 +250,26 @@ def repair_bill(content: bytes) -> bytes | None:
         return wb.save() if fixed else None
     except (KeyError, IndexError, AttributeError, ValueError, zipfile.BadZipFile):
         return None
+
+
+def for_pdf(content: bytes, signature: bytes | None) -> bytes:
+    """A bill as it should look in its PDF; the saved file itself stays as it is.
+
+    Takes away the line through "DATE:" and adds the signature, which bills saved before the
+    signature don't have. If the file isn't a normal bill, it is used as it is.
+    """
+    try:
+        wb = _Workbook(content)
+        cell = layout.DATE_LINE_CELL
+        if _cell_tag(wb.sheet, cell) and _has_side(wb, cell, "right"):
+            _remove_side(wb, cell, "right")
+        if signature:
+            wb.parts[wb.sheet_path] = wb.sheet.encode("utf-8")
+            add_signature(wb.parts, wb.sheet_path, signature)
+            wb.sheet = wb.parts[wb.sheet_path].decode("utf-8")
+        return wb.save()
+    except (KeyError, IndexError, AttributeError, ValueError, zipfile.BadZipFile):
+        return content
 
 
 def repair_saved_bills(data_dir: Path) -> int:

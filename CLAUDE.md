@@ -28,10 +28,12 @@ is the real one once installed. Bills, customers and amounts are confidential.
 - Bill numbers reset each April and belong to the year of the bill date. Year folders use the
   start year (Apr 2025 to Mar 2026 is `2025`). Files: `<year>/Bills/<Company>/<no>-<Company>-<no>.xlsx`.
 - A bill is due on the 15th of the month after its date.
+- HSN and SAC codes are always 4 digits (the owner confirmed this). A bill line may leave it empty.
 - Bills are Excel files in the exact format of the old bills. A PDF is only made from that Excel
   file, when the user presses "Convert Excel to PDF" on a bill.
 - New bills print the owner's signature from `<data folder>/signature.png`, which is never
-  committed. Old bills stay as they were unless edited in the app.
+  committed. Old bills' Excel files stay as they were unless edited in the app, but the PDF of
+  any bill, old or new, gets the signature.
 - `<year>/All Bills/` holds a copy of every bill of the year (the company folders stay too).
 - "GST only" purchase entries (date + amount) count as GST credit, never as money owed.
 - The app is reachable from this PC only. Phone access was left for later.
@@ -57,9 +59,11 @@ build reuses that old `dist`: delete it so the screens rebuild.
   saved or imported bills at startup and on import. `preview.py` + `ExcelPreview.tsx` draw the file
   in the browser.
 - **PDF:** `excel/pdf.py` runs LibreOffice (in the Docker image, with Carlito in place of Calibri),
-  saved under `<year>/PDF Bills/`. A PDF older than its Excel file counts as missing.
+  saved under `<year>/PDF Bills/`. A PDF older than its Excel file counts as missing. It is made
+  from a temporary copy (`repair.for_pdf`): adds the signature and removes the H11 border, which
+  LibreOffice draws through "DATE:" and Excel hides.
 - **All Bills:** `service.write_bill_file` writes both copies; `sync_all_bills` tops up at startup.
-  Importing skips this folder so bills aren't read twice.
+  Importing a year folder that has All Bills reads only that folder, so bills aren't read twice.
 - **When the preview and Excel disagree:** make a made-up workbook, have real Excel export it to
   PDF through COM from PowerShell, and match that. Don't guess Excel's rules.
 - **Backups:** `backend/app/backup/` makes one zip of tables as JSON plus files. Restore makes a

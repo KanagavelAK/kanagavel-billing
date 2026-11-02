@@ -281,10 +281,14 @@ def write_bill_file(data_dir: Path, relative: str, content: bytes) -> None:
         log.warning("Could not update the All Bills copy: %s", exc)
 
 
+def read_signature(data_dir: Path) -> bytes | None:
+    signature = data_dir / SIGNATURE_FILE
+    return signature.read_bytes() if signature.is_file() else None
+
+
 def save_bill_file(data_dir: Path, bill: Bill, business: BusinessProfile) -> None:
     """Make the bill's Excel file, with the signature when there is one."""
-    signature = data_dir / SIGNATURE_FILE
-    content = render_bill(bill, business, signature.read_bytes() if signature.is_file() else None)
+    content = render_bill(bill, business, read_signature(data_dir))
     write_bill_file(data_dir, bill.file_path, content)
 
 

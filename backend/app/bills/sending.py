@@ -124,7 +124,8 @@ def make_pdf(
     if bill.status == CANCELLED:
         raise HTTPException(status.HTTP_409_CONFLICT, "This bill is cancelled")
     try:
-        pdf = excel_to_pdf(_excel_file(bill, db, settings))
+        signature = service.read_signature(settings.data_dir)
+        pdf = excel_to_pdf(_excel_file(bill, db, settings), signature)
         service.write_file(settings.data_dir, service.pdf_path(bill), pdf)
     except PdfError as exc:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(exc)) from None

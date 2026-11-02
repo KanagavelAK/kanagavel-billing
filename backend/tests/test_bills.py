@@ -288,3 +288,25 @@ def test_very_long_company_name_gives_a_path_excel_can_open(logged_in: TestClien
     assert _bill(logged_in, long_name)["number_text"] == "001"
     relative = service.relative_path_for(2025, "001", "Long Company Name " * 6)
     assert len("D:/KanagavelData/" + relative) < 218
+
+
+@pytest.mark.parametrize("code", ["84669390", "123", "12345", "99A7", "99 7"])
+def test_hsn_code_must_be_four_digits(logged_in: TestClient, code: str) -> None:
+    company = _company(logged_in, TN)
+    response = logged_in.post(
+        "/api/bills",
+        json={
+            "company_id": company,
+            "bill_date": "2026-03-02",
+            "items": [{**SERVICE, "hsn_sac": code}],
+        },
+    )
+    assert response.status_code == 422
+    assert "4 digits" in response.text
+
+
+@pytest.mark.parametrize("code", ["9987", "0712", ""])
+def test_four_digit_or_empty_hsn_code_is_fine(logged_in: TestClient, code: str) -> None:
+    company = _company(logged_in, TN)
+    bill = _bill(logged_in, company, items=[{**SERVICE, "hsn_sac": code}])
+    assert bill["items"][0]["hsn_sac"] == code

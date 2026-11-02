@@ -1,11 +1,14 @@
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException, Response, UploadFile, status
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 from sqlalchemy import case, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.audit import service as audit
 from app.auth.deps import current_user
+from app.billing.hsn import check_code, is_valid_code
 from app.core import clock
 from app.core.db import get_db
 from app.core.text import name_key
@@ -23,7 +26,7 @@ class MaterialIn(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     name: str = Field(min_length=1, max_length=200)
-    hsn_sac: str = Field(default="", max_length=20)
+    hsn_sac: Annotated[str, AfterValidator(check_code)] = ""
     unit: str = Field(default="", max_length=20)
 
 
@@ -31,6 +34,7 @@ class MaterialOut(MaterialIn):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    hsn_sac: str
 
 
 class ImportText(BaseModel):
@@ -130,7 +134,7 @@ def _import(db: Session, rows: list[MaterialRow], source: str) -> ImportResult:
             Material(
                 name=row.name[:200],
                 name_key=key[:200],
-                hsn_sac=row.hsn_sac[:20],
+                hsn_sac=row.hsn_sac if is_valid_code(row.hsn_sac) else "",
                 unit=row.unit[:20],
                 created_at=now,
             )

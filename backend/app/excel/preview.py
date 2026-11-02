@@ -22,6 +22,8 @@ from openpyxl.styles.colors import COLOR_INDEX, Color
 from openpyxl.utils import get_column_letter, range_boundaries
 from openpyxl.worksheet.worksheet import Worksheet
 
+from app.excel import layout
+
 MAX_ROWS = 120
 MAX_COLS = 30
 EMU_PER_PX = 9525
@@ -490,6 +492,8 @@ def sheet_preview(path: Path) -> dict[str, Any]:
                 "bottom": _side(ws.cell(r + rowspan - 1, c).border.bottom),
                 "right": _side(ws.cell(r, c + colspan - 1).border.right),
             }
+            if cell.coordinate == layout.DATE_LINE_CELL:
+                borders["right"] = None
             borders = {k: v for k, v in borders.items() if v}
             has_fill = cell.fill is not None and cell.fill.fill_type == "solid"
             if not text and not borders and not has_fill and (rowspan, colspan) == (1, 1):

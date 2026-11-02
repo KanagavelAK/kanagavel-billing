@@ -16,7 +16,7 @@ from app.core.config import Settings
 from app.excel import layout, pdf
 from app.excel.preview import sheet_preview
 from app.excel.renderer import render_invoice
-from app.excel.repair import repair_bill
+from app.excel.repair import for_pdf, repair_bill
 from tests.conftest import FakeMailer
 from tests.sample_data import ONE_SERVICE, TN_COMPANY, make_invoice
 from tests.test_bills import KA, TN, _bill, _company
@@ -36,7 +36,7 @@ def tn(logged_in: TestClient) -> int:
 
 @pytest.fixture
 def converter(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(sending, "excel_to_pdf", lambda excel: MADE_PDF)
+    monkeypatch.setattr(sending, "excel_to_pdf", lambda excel, signature: MADE_PDF)
 
 
 def _edit_body(bill: dict, company_id: int) -> dict:
@@ -79,6 +79,60 @@ def test_bill_without_a_signature_file_still_saves(
 def test_a_signed_bill_needs_no_repair() -> None:
     xlsx = render_invoice(make_invoice(TN_COMPANY, ONE_SERVICE), signature=SIGNATURE)
     assert repair_bill(xlsx) is None
+
+
+def _as_file(tmp_path: Path, content: bytes) -> Path:
+    path = tmp_path / "bill.xlsx"
+    path.write_bytes(content)
+    return path
+
+
+def test_pdf_of_an_old_bill_gets_the_signature(tmp_path: Path) -> None:
+    old_bill = render_invoice(make_invoice(TN_COMPANY, ONE_SERVICE))
+    before = bytes(old_bill)
+    copy = for_pdf(old_bill, SIGNATURE)
+    assert old_bill == before
+    with zipfile.ZipFile(io.BytesIO(copy)) as z:
+        assert z.read("xl/media/signature.png") == SIGNATURE
+    assert [d["w"] > 0 for d in sheet_preview(_as_file(tmp_path, copy))["drawings"]] == [True, True]
+    assert load_workbook(io.BytesIO(copy))[layout.SHEET]["A11"].value.startswith("Order no:")
+
+
+def test_pdf_of_a_signed_bill_keeps_one_signature(tmp_path: Path) -> None:
+    signed = render_invoice(make_invoice(TN_COMPANY, ONE_SERVICE), signature=SIGNATURE)
+    copy = for_pdf(signed, SIGNATURE)
+    assert len(sheet_preview(_as_file(tmp_path, copy))["drawings"]) == 2
+
+
+def test_pdf_of_a_bill_without_any_picture_gets_the_signature(tmp_path: Path) -> None:
+    wb = load_workbook(layout.MASTER_TEMPLATE)
+    buffer = io.BytesIO()
+    wb.save(buffer)
+    copy = for_pdf(buffer.getvalue(), SIGNATURE)
+    assert len(sheet_preview(_as_file(tmp_path, copy))["drawings"]) == 1
+
+
+def test_no_line_through_date() -> None:
+    bill = render_invoice(make_invoice(TN_COMPANY, ONE_SERVICE))
+    assert load_workbook(io.BytesIO(bill))[layout.SHEET][layout.DATE_LINE_CELL].border.right.style
+    copy = for_pdf(bill, None)
+    sheet = load_workbook(io.BytesIO(copy))[layout.SHEET]
+    assert sheet[layout.DATE_LINE_CELL].border.right.style is None
+    assert sheet["H12"].border.right.style  # the real line below stays
+    assert sheet[layout.DATE_LINE_CELL].border.top.style
+
+
+def test_browser_preview_has_no_line_through_date(tmp_path: Path) -> None:
+    bill = render_invoice(make_invoice(TN_COMPANY, ONE_SERVICE))
+    cells = sheet_preview(_as_file(tmp_path, bill))["cells"]
+    date_cell = next(c for c in cells if (c["r"], c["c"]) == (10, 7))
+    below = next(c for c in cells if (c["r"], c["c"]) == (11, 7))
+    assert "right" not in date_cell["borders"] and "top" in date_cell["borders"]
+    assert "right" in below["borders"]
+
+
+def test_not_a_bill_is_used_as_it_is() -> None:
+    assert for_pdf(b"not a workbook", SIGNATURE) == b"not a workbook"
 
 
 # --- All Bills folder ---------------------------------------------------------------------
@@ -161,6 +215,19 @@ def test_make_and_preview_pdf(tn: int, logged_in: TestClient, settings: Settings
     assert preview.headers["content-disposition"].startswith("inline")
 
 
+def test_converting_passes_on_the_signature(
+    tn: int, logged_in: TestClient, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen = []
+    monkeypatch.setattr(
+        sending, "excel_to_pdf", lambda excel, signature: seen.append(signature) or MADE_PDF
+    )
+    bill = _bill(logged_in, tn)
+    (settings.data_dir / "signature.png").write_bytes(SIGNATURE)
+    assert logged_in.post(f"/api/bills/{bill['id']}/pdf").status_code == 200
+    assert seen == [SIGNATURE]
+
+
 @pytest.mark.usefixtures("converter")
 def test_editing_a_bill_means_making_the_pdf_again(
     tn: int, logged_in: TestClient, settings: Settings
@@ -217,8 +284,8 @@ def test_pdf_problem_is_explained(
 @pytest.mark.skipif(shutil.which("soffice") is None, reason="LibreOffice is in the Docker image")
 def test_real_conversion(tmp_path: Path) -> None:
     excel = tmp_path / "bill.xlsx"
-    excel.write_bytes(render_invoice(make_invoice(TN_COMPANY, ONE_SERVICE), signature=SIGNATURE))
-    assert pdf.excel_to_pdf(excel).startswith(b"%PDF")
+    excel.write_bytes(render_invoice(make_invoice(TN_COMPANY, ONE_SERVICE)))
+    assert pdf.excel_to_pdf(excel, SIGNATURE).startswith(b"%PDF")
 
 
 # --- Email ----------------------------------------------------------------------------------

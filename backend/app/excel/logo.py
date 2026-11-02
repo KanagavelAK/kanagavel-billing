@@ -7,6 +7,7 @@ for bills saved with the text box.
 """
 
 import io
+import posixpath
 import re
 import zipfile
 
@@ -215,6 +216,37 @@ def restore_logo(xlsx: bytes, picture: bytes, signature: bytes | None = None) ->
         for name, data in parts.items():
             dst.writestr(name, data)
     return out.getvalue()
+
+
+def add_signature(parts: dict[str, bytes], sheet_path: str, signature: bytes) -> None:
+    """Put the signature on a saved bill's sheet, unless it already has it."""
+    if _SIGNATURE_MEDIA in parts:
+        return
+    folder, name = posixpath.split(sheet_path)
+    rels_part = f"{folder}/_rels/{name}.rels"
+    rels = parts[rels_part].decode("utf-8") if rels_part in parts else None
+    tags = re.findall(r"<Relationship\b[^>]*>", rels or "")
+    tag = next((t for t in tags if f'Type="{_DRAWING_REL_TYPE}"' in t), None)
+    if tag:
+        target = re.search(r'Target="([^"]+)"', tag).group(1)
+        drawing_part = posixpath.normpath(posixpath.join(folder, target)).lstrip("/")
+        xml = parts[drawing_part].decode("utf-8")
+        if "</xdr:wsDr>" not in xml:
+            raise ValueError("unexpected drawing")
+    else:
+        drawing_name = _free_drawing_name(set(parts))
+        drawing_part = f"xl/drawings/{drawing_name}"
+        xml = (
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+            f'<xdr:wsDr xmlns:xdr="{_XDR}" xmlns:a="{_A}"></xdr:wsDr>'
+        )
+        parts[sheet_path] = _add_drawing_ref(parts[sheet_path].decode("utf-8")).encode("utf-8")
+        parts[rels_part] = _add_relationship(rels, f"../drawings/{drawing_name}").encode("utf-8")
+        types = parts[_CONTENT_TYPES].decode("utf-8")
+        parts[_CONTENT_TYPES] = _add_content_type(types, drawing_part).encode("utf-8")
+    anchor = _signature_anchor(signature)
+    parts[drawing_part] = xml.replace("</xdr:wsDr>", f"{anchor}</xdr:wsDr>").encode("utf-8")
+    _add_image(parts, drawing_part, signature, _SIGNATURE_MEDIA, _SIGNATURE_REL_ID)
 
 
 def made_by_app(xlsx: bytes) -> bool:

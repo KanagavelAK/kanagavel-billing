@@ -77,3 +77,21 @@ def test_file_parsing() -> None:
     assert [r.name for r in rows_from_text("a\n b \n\nc")] == ["a", "b", "c"]
     csv_rows = rows_from_file("m.csv", b"Material,HSN\nRod,7214\nNut,\n")
     assert [(r.name, r.hsn_sac) for r in csv_rows] == [("Rod", "7214"), ("Nut", "")]
+
+
+def test_material_code_must_be_four_digits(logged_in: TestClient) -> None:
+    response = logged_in.post(
+        "/api/materials", json={"name": "Ratchet", "hsn_sac": "84669390", "unit": "Nos"}
+    )
+    assert response.status_code == 422
+    assert "4 digits" in response.text
+
+
+def test_imported_material_with_a_long_code_keeps_its_name(logged_in: TestClient) -> None:
+    response = logged_in.post(
+        "/api/materials/import-file",
+        files={"file": ("list.csv", b"Ratchet,84669390,Nos\nRod,7214,Nos\n")},
+    )
+    assert response.status_code == 200, response.text
+    saved = {m["name"]: m["hsn_sac"] for m in logged_in.get("/api/materials").json()}
+    assert saved == {"Ratchet": "", "Rod": "7214"}

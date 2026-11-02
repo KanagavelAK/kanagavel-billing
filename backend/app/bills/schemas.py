@@ -2,8 +2,9 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
+from app.billing.hsn import check_code
 from app.excel.layout import MAX_ITEMS
 
 Money = Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=2)]
@@ -16,7 +17,7 @@ class BillItemIn(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     description: str = Field(min_length=1, max_length=MAX_DESCRIPTION)
-    hsn_sac: str = Field(default="", max_length=10)
+    hsn_sac: Annotated[str, AfterValidator(check_code)] = ""
     qty: Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=3)] | None = None
     unit: str = Field(default="", max_length=10)
     rate: Money | None = None

@@ -48,7 +48,7 @@ function MaterialRowEditor({
   return (
     <form onSubmit={submit} className="grid grid-cols-[1fr_7rem_6rem_auto] items-center gap-2">
       <input className={INPUT} aria-label="Material name" placeholder="Material name" value={values.name} onChange={set("name")} autoFocus={!!onCancel} />
-      <input className={INPUT} aria-label="HSN/SAC code" placeholder="HSN/SAC" value={values.hsn_sac} onChange={set("hsn_sac")} />
+      <input className={INPUT} aria-label="HSN/SAC code" placeholder="HSN/SAC" inputMode="numeric" maxLength={4} pattern="[0-9]{4}" title="4 digits, or leave it empty" value={values.hsn_sac} onChange={set("hsn_sac")} />
       <input className={INPUT} aria-label="Unit" placeholder="Unit" value={values.unit} onChange={set("unit")} />
       <div className="flex gap-1">
         <Button type="submit" className="px-2.5 py-1.5 text-sm" loading={pending} disabled={!values.name.trim()}>
@@ -116,7 +116,7 @@ function ImportCard() {
   return (
     <Card
       title="Import a list"
-      description="Paste names (one per line), or choose an Excel (.xlsx), CSV or text file. In Excel and CSV files, the 2nd and 3rd columns can hold the HSN/SAC code and the unit. Names already in the list are skipped."
+      description="Paste names (one per line), or choose an Excel (.xlsx), CSV or text file. In Excel and CSV files, the 2nd and 3rd columns can hold the HSN/SAC code (4 digits) and the unit. Names already in the list are skipped."
     >
       <div className="space-y-4">
         {last.isSuccess && <Alert tone="success">{importSummary(last.data)}</Alert>}

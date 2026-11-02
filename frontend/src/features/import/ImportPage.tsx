@@ -21,14 +21,15 @@ function isExcel(file: File) {
   return /\.xlsx?$/i.test(file.name) && !file.name.startsWith("~$");
 }
 
-/** All Bills holds copies of the bills in the company folders; reading both would count them twice. */
-function isAllBillsCopy(file: File) {
+/** All Bills holds every bill of the year; reading the company folders too would count them twice. */
+function inAllBills(file: File) {
   return file.webkitRelativePath.split("/").includes("All Bills");
 }
 
 function PickFiles({ onPick, busy }: { onPick: (files: File[], ignored: number) => void; busy: boolean }) {
   const pick = (e: ChangeEvent<HTMLInputElement>) => {
-    const all = Array.from(e.target.files ?? []).filter((f) => !isAllBillsCopy(f));
+    const chosen = Array.from(e.target.files ?? []);
+    const all = chosen.some(inAllBills) ? chosen.filter(inAllBills) : chosen;
     e.target.value = ""; // choosing the same folder again still fires
     if (all.length) onPick(all.filter(isExcel), all.filter((f) => !isExcel(f)).length);
   };
@@ -39,7 +40,7 @@ function PickFiles({ onPick, busy }: { onPick: (files: File[], ignored: number) 
   return (
     <Card
       title="1. Choose the old bills"
-      description="Pick a whole year folder (for example 2025) from the PC. Nothing is saved until you press Import."
+      description="Pick a whole year folder (for example 2025) from the PC. If it has an All Bills folder, only that folder is read. Nothing is saved until you press Import."
     >
       <div className="flex flex-wrap gap-3">
         <label className={label(true)}>

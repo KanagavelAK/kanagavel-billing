@@ -72,7 +72,7 @@ with what they owe and how many days they take to pay. Click a name for its full
 
 New bills print the signature in `signature.png` in the data folder (for example
 `D:\KanagavelData\signature.png`). Replace that file to change it; backups include it. It is
-not kept in Git.
+not kept in Git. Old bills' Excel files stay as they were, but their PDFs get the signature too.
 
 On a bill's page, **Convert Excel to PDF** makes a PDF, **Preview PDF** opens it, and the email
 form then attaches it. PDFs are saved in `<year>\PDF Bills\<Company>\`. After a bill is edited,

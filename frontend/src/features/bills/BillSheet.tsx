@@ -67,6 +67,8 @@ function rowErrors(row: Row): RowErrors {
   if (!row.description.trim()) errors.description = "Enter the description";
   else if (row.description.trim().length > MAX_DESCRIPTION)
     errors.description = `Keep it to ${MAX_DESCRIPTION} characters so it fits on the bill`;
+  if (row.hsn_sac.trim() && !/^[0-9]{4}$/.test(row.hsn_sac.trim()))
+    errors.hsn_sac = "The HSN/SAC code must be 4 digits, or left empty";
   if (row.qty.trim() && !parseQtyMilli(row.qty)) errors.qty = "Not a valid quantity";
   if (row.rate.trim() && parsePaise(row.rate) === null) errors.rate = "Not a valid rate";
   const { paise, computed } = lineAmount(row.qty, row.rate, row.amount);
@@ -420,7 +422,10 @@ export function BillEditor({
                         <input
                           aria-label={`Item ${i + 1} ${field === "hsn_sac" ? "HSN/SAC code" : field}`}
                           value={row[field]}
-                          inputMode={field === "qty" || field === "rate" ? "decimal" : undefined}
+                          inputMode={
+                            field === "hsn_sac" ? "numeric" : field === "qty" || field === "rate" ? "decimal" : undefined
+                          }
+                          maxLength={field === "hsn_sac" ? 4 : undefined}
                           onChange={(e) => update(i, { [field]: e.target.value })}
                           className={`${INPUT} ${field === "qty" || field === "rate" ? "text-right" : ""}`}
                           title={cellError(i, field)}

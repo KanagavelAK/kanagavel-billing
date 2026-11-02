@@ -31,6 +31,10 @@ ITEM_COLUMNS = {
 HSN_HEADING_CELL = "L19"
 HSN_HEADING_SIZE = 11
 
+# "DATE:" is typed in A11 and runs across this cell's right border. Excel hides a border under
+# text like that; other programs draw it through the word.
+DATE_LINE_CELL = "H11"
+
 MAX_TAX_LINES = 2
 AMOUNT_IN_WORDS_CELL = "A44"
 DATE_FORMAT = "%d/%m/%Y"
