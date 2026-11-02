@@ -1,4 +1,4 @@
-import { Camera, Download, Eye, Mail, Printer, Trash2, Upload } from "lucide-react";
+import { Camera, Download, Eye, FileText, Mail, Printer, Trash2, Upload } from "lucide-react";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router";
 
@@ -7,7 +7,9 @@ import { errorMessage } from "../../lib/api";
 import { useEmailDraft, useEmailSettings, type EmailDraft } from "../mail/api";
 import {
   excelUrl,
+  pdfUrl,
   signedCopyUrl,
+  useMakePdf,
   useRemoveSignedCopy,
   useSendBillEmail,
   useUploadSignedCopy,
@@ -38,14 +40,25 @@ function sentAt(iso: string) {
 
 function EmailForm({ bill, draft }: { bill: Bill; draft: EmailDraft }) {
   const send = useSendBillEmail();
-  const [values, setValues] = useState({ ...draft, attach_signed_copy: true, attach_excel: false });
+  const [values, setValues] = useState(draft);
+  // Until a box is touched: the PDF is attached when it exists, otherwise an uploaded scan.
+  const [ticked, setTicked] = useState<{ pdf?: boolean; scan?: boolean; excel: boolean }>({ excel: false });
+  const hasPdf = !!bill.pdf_name;
   const hasScan = !!bill.signed_copy_name;
+  const attachPdf = hasPdf && (ticked.pdf ?? true);
+  const attachScan = hasScan && (ticked.scan ?? !hasPdf);
   const set = (field: "to" | "cc" | "subject" | "body") => (e: { target: { value: string } }) =>
     setValues((v) => ({ ...v, [field]: e.target.value }));
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    send.mutate({ id: bill.id, ...values, attach_signed_copy: hasScan && values.attach_signed_copy });
+    send.mutate({
+      id: bill.id,
+      ...values,
+      attach_pdf: attachPdf,
+      attach_signed_copy: attachScan,
+      attach_excel: ticked.excel,
+    });
   };
 
   return (
@@ -66,25 +79,36 @@ function EmailForm({ bill, draft }: { bill: Bill; draft: EmailDraft }) {
       </div>
       <fieldset className="space-y-2">
         <legend className="mb-1 text-sm font-medium text-slate-700">Attach</legend>
-        <label className={`flex items-center gap-2 ${hasScan ? "" : "text-slate-400"}`}>
+        <label className={`flex items-center gap-2 ${hasPdf ? "" : "text-slate-400"}`}>
           <input
             type="checkbox"
             className="size-4"
-            disabled={!hasScan}
-            checked={hasScan && values.attach_signed_copy}
-            onChange={(e) => setValues((v) => ({ ...v, attach_signed_copy: e.target.checked }))}
+            disabled={!hasPdf}
+            checked={attachPdf}
+            onChange={(e) => setTicked((t) => ({ ...t, pdf: e.target.checked }))}
           />
-          Signed copy {hasScan ? `(${bill.signed_copy_name})` : "(upload it first)"}
+          PDF {hasPdf ? `(${bill.pdf_name})` : "(convert it first)"}
         </label>
         <label className="flex items-center gap-2">
           <input
             type="checkbox"
             className="size-4"
-            checked={values.attach_excel}
-            onChange={(e) => setValues((v) => ({ ...v, attach_excel: e.target.checked }))}
+            checked={ticked.excel}
+            onChange={(e) => setTicked((t) => ({ ...t, excel: e.target.checked }))}
           />
-          Excel file (not signed)
+          Excel file
         </label>
+        {hasScan && (
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              className="size-4"
+              checked={attachScan}
+              onChange={(e) => setTicked((t) => ({ ...t, scan: e.target.checked }))}
+            />
+            Scanned copy ({bill.signed_copy_name})
+          </label>
+        )}
       </fieldset>
       <Button type="submit" loading={send.isPending}>
         <Mail className="size-4" aria-hidden /> Send email
@@ -94,11 +118,13 @@ function EmailForm({ bill, draft }: { bill: Bill; draft: EmailDraft }) {
 }
 
 export function SignedCopyCard({ bill }: { bill: Bill }) {
+  const makePdf = useMakePdf();
   const upload = useUploadSignedCopy();
   const remove = useRemoveSignedCopy();
   const emailSettings = useEmailSettings();
   const fileInput = useRef<HTMLInputElement>(null);
   const cameraInput = useRef<HTMLInputElement>(null);
+  const hasPdf = !!bill.pdf_name;
   const hasScan = !!bill.signed_copy_name;
   const emailReady = !!emailSettings.data?.configured;
   const draft = useEmailDraft(bill.id, emailReady);
@@ -111,16 +137,41 @@ export function SignedCopyCard({ bill }: { bill: Bill }) {
   };
 
   return (
-    <Card title="Signed copy & email" className="mt-6">
+    <Card title="PDF & email" className="mt-6">
       <ol>
-        <Step n={1} title="Print and sign" done={hasScan}>
-          <p>Download the Excel file, print it, sign it by hand and scan it.</p>
+        <Step n={1} title="Convert Excel to PDF" done={hasPdf}>
+          {makePdf.isError && <Alert tone="error">{errorMessage(makePdf.error)}</Alert>}
+          {hasPdf ? (
+            <div className="space-y-2">
+              <p>
+                Saved as <code className="rounded bg-slate-100 px-1.5 py-0.5 text-sm">{bill.pdf_location}</code>
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <a href={pdfUrl(bill.id)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 font-medium text-brand-700 hover:bg-brand-50">
+                  <Eye className="size-4" aria-hidden /> Preview PDF
+                </a>
+                <Button type="button" variant="ghost" className="px-2 py-1.5" loading={makePdf.isPending} onClick={() => makePdf.mutate(bill.id)}>
+                  <FileText className="size-4" aria-hidden /> Convert again
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-3">
+              <Button type="button" loading={makePdf.isPending} onClick={() => makePdf.mutate(bill.id)} disabled={cancelled}>
+                <FileText className="size-4" aria-hidden /> Convert Excel to PDF
+              </Button>
+              <p className="w-full text-sm text-slate-500">
+                {makePdf.isPending ? "Making the PDF. This can take up to a minute…" : "Then you can preview it and email it."}
+              </p>
+            </div>
+          )}
           <a href={excelUrl(bill.id)} download className="inline-flex items-center gap-1.5 font-medium text-brand-700 hover:underline">
             <Printer className="size-4" aria-hidden /> <Download className="size-4" aria-hidden /> Download Excel to print
           </a>
         </Step>
 
-        <Step n={2} title="Upload the signed copy" done={hasScan}>
+        <Step n={2} title="Scanned copy (optional)" done={hasScan}>
+          <p>Only if you signed a printed bill by hand and want to send that scan instead.</p>
           {upload.isError && <Alert tone="error">{errorMessage(upload.error)}</Alert>}
           {remove.isError && <Alert tone="error">{errorMessage(remove.error)}</Alert>}
           {hasScan ? (

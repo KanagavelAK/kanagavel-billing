@@ -11,8 +11,8 @@ many customer companies, each with its own GSTIN (stored per company). Runs on t
 | 2 | Dashboard | Unpaid bills, overdue bills, this month's sales and GST. |
 | 3 | Companies & suppliers | Name, address (3 lines + state), the company's own GSTIN, manager's email. |
 | 4 | Sales bills | Edited in an Excel-looking screen. Up to 12 items. App calculates subtotal, GST, total and amount in words. Editable any time; saving rewrites the Excel file. |
-| 5 | Excel output | Exactly the same format as the original sample bill. No PDFs. File name `014-ABC Traders-014.xlsx`. |
-| 6 | Signed copy | Print → hand-sign → scan → upload to the bill → app emails it to the company manager (your normal Gmail account, App Password). |
+| 5 | Excel output | Exactly the same format as the original sample bill. A PDF can be made from it on the bill's page. File name `014-ABC Traders-014.xlsx`. |
+| 6 | Signature and email | New bills print the owner's signature. Convert to PDF, preview, then the app emails it to the company manager (your normal Gmail account, App Password). Uploading a hand-signed scan is still possible. |
 | 7 | Payments | Mark bill paid. Reminder on the 15th of every month listing unpaid bills from earlier months. |
 | 8 | Purchase bills | Supplier bills with GST, scanned copy attached, amounts owed to suppliers. |
 | 9 | Monthly GST | Shown on the dashboard (no export): for each month, GST collected on sales (CGST/SGST/IGST) − GST paid on purchases = GST payable. |
@@ -38,6 +38,8 @@ many customer companies, each with its own GSTIN (stored per company). Runs on t
 D:\KanagavelData\
   2025\
     Bills\           <Company>\  014-<Company>-014.xlsx
+    All Bills\       014-<Company>-014.xlsx  (a copy of every bill, in number order)
+    PDF Bills\       <Company>\  014-<Company>-014.pdf
     Signed Copies\   <Company>\  014-<Company>-014.pdf
     Purchase Bills\  <Supplier>\ <bill no>-<Supplier>.pdf
 D:\KanagavelBackups\   (one .zip per night; can be moved to a second drive in .env)
@@ -98,7 +100,7 @@ D:\KanagavelBackups\   (one .zip per night; can be moved to a second drive in .e
 
 ## Not included
 
-PDF generation, native mobile app, multiple logins, Google sign-in, transport/loading charges,
+Native mobile app, multiple logins, Google sign-in, transport/loading charges,
 stock/inventory, TDS, e-invoicing, paid hosting.
 
 ## Data safety

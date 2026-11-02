@@ -1,6 +1,7 @@
-"""Signed copy of a bill (upload / view / remove) and emailing it to the company manager."""
+"""A bill's PDF and signed copy (upload / view / remove), and emailing it to the manager."""
 
 from datetime import datetime
+from pathlib import Path
 
 from email_validator import EmailNotValidError, validate_email
 from fastapi import APIRouter, Depends, HTTPException, Response, UploadFile, status
@@ -16,6 +17,7 @@ from app.business.models import BusinessProfile
 from app.core import clock
 from app.core.config import Settings, get_settings
 from app.core.db import get_db
+from app.excel.pdf import PdfError, excel_to_pdf
 from app.mail.sender import (
     Attachment,
     MailConfig,
@@ -31,6 +33,15 @@ from app.storage.scans import media_type, read_scan
 router = APIRouter(prefix="/api/bills", tags=["bills"], dependencies=[Depends(current_user)])
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+DEFAULT_MESSAGE = (
+    "Dear Sir\n"
+    "As I'm hereby sending the copy of bill in a attachment file\n"
+    "Please refer the same\n"
+    "Thanking you\n"
+    "With regards\n"
+    "Krishnamoorthi A\n"
+)
 
 
 def _bill(db: Session, bill_id: int) -> Bill:
@@ -93,26 +104,57 @@ def remove_signed_copy(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+def _excel_file(bill: Bill, db: Session, settings: Settings) -> Path:
+    """The bill's Excel file; made again from the saved bill if it was deleted by hand."""
+    excel = settings.data_dir / bill.file_path
+    if not excel.is_file():
+        try:
+            service.save_bill_file(settings.data_dir, bill, db.get(BusinessProfile, 1))
+        except service.BillFileError as exc:
+            raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from None
+    return excel
+
+
+@router.post("/{bill_id}/pdf")
+def make_pdf(
+    bill_id: int, db: Session = Depends(get_db), settings: Settings = Depends(get_settings)
+) -> dict[str, str]:
+    """Convert the bill's Excel file to a PDF, for checking and emailing."""
+    bill = _bill(db, bill_id)
+    if bill.status == CANCELLED:
+        raise HTTPException(status.HTTP_409_CONFLICT, "This bill is cancelled")
+    try:
+        pdf = excel_to_pdf(_excel_file(bill, db, settings))
+        service.write_file(settings.data_dir, service.pdf_path(bill), pdf)
+    except PdfError as exc:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(exc)) from None
+    except service.BillFileError:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Could not save the PDF. If it is open, close it and try again.",
+        ) from None
+    audit.record(db, "bill.pdf_made", entity_type="bill", entity_id=str(bill.id))
+    db.commit()
+    return {"pdf_name": service.pdf_path(bill).rsplit("/", 1)[-1]}
+
+
+@router.get("/{bill_id}/pdf")
+def view_pdf(
+    bill_id: int, db: Session = Depends(get_db), settings: Settings = Depends(get_settings)
+) -> FileResponse:
+    path = service.current_pdf(settings.data_dir, _bill(db, bill_id))
+    if path is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Make the PDF first")
+    return FileResponse(
+        path, media_type="application/pdf", filename=path.name, content_disposition_type="inline"
+    )
+
+
 class EmailDraft(BaseModel):
     to: str
     cc: str
     subject: str
     body: str
-
-
-def _rupees(amount) -> str:
-    """Indian grouping: 2950000 -> 29,50,000.00"""
-    whole, _, paise = f"{amount:.2f}".partition(".")
-    if len(whole) > 3:
-        head, tail = whole[:-3], whole[-3:]
-        groups = []
-        while len(head) > 2:
-            groups.insert(0, head[-2:])
-            head = head[:-2]
-        if head:
-            groups.insert(0, head)
-        whole = ",".join(groups) + "," + tail
-    return f"{whole}.{paise}"
 
 
 @router.get("/{bill_id}/email-draft")
@@ -122,20 +164,11 @@ def email_draft(bill_id: int, db: Session = Depends(get_db)) -> EmailDraft:
     company = db.get(Company, bill.company_id)
     business = db.get(BusinessProfile, 1)
     name = business.name if business else ""
-    greeting = (
-        f"Dear {company.contact_name}," if company and company.contact_name else "Dear Sir/Madam,"
-    )
-    signature = "\n".join(line for line in (name, business.phone if business else "") if line)
     return EmailDraft(
         to=company.email if company else "",
         cc="",
         subject=f"Invoice {bill.number_text} dated {bill.bill_date:%d/%m/%Y} - {name}",
-        body=(
-            f"{greeting}\n\n"
-            f"Please find attached the signed copy of our invoice no. {bill.number_text} dated "
-            f"{bill.bill_date:%d/%m/%Y} for Rs. {_rupees(bill.total)}.\n\n"
-            f"Thank you.\n\nRegards,\n{signature}\n"
-        ),
+        body=DEFAULT_MESSAGE,
     )
 
 
@@ -157,6 +190,7 @@ class SendEmail(BaseModel):
     cc: str = Field(default="", max_length=300)
     subject: str = Field(min_length=1, max_length=300)
     body: str = Field(min_length=1, max_length=5000)
+    attach_pdf: bool = False
     attach_signed_copy: bool = True
     attach_excel: bool = False
 
@@ -204,6 +238,11 @@ def send_bill_email(
         raise HTTPException(status.HTTP_409_CONFLICT, "This bill is cancelled")
 
     attachments: list[Attachment] = []
+    if body.attach_pdf:
+        pdf = service.current_pdf(settings.data_dir, bill)
+        if pdf is None:
+            raise HTTPException(status.HTTP_409_CONFLICT, "Make the PDF first (or untick it).")
+        attachments.append(Attachment(pdf.name, pdf.read_bytes(), "application/pdf"))
     if body.attach_signed_copy:
         scan = settings.data_dir / bill.signed_copy_path if bill.signed_copy_path else None
         if scan is None or not scan.is_file():
@@ -212,19 +251,12 @@ def send_bill_email(
             )
         attachments.append(Attachment(scan.name, scan.read_bytes(), media_type(scan.name)))
     if body.attach_excel:
-        excel = settings.data_dir / bill.file_path
-        if not excel.is_file():
-            business = db.get(BusinessProfile, 1)
-            try:
-                service.write_file(
-                    settings.data_dir, bill.file_path, service.render_bill(bill, business)
-                )
-            except service.BillFileError as exc:
-                raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from None
+        excel = _excel_file(bill, db, settings)
         attachments.append(Attachment(excel.name, excel.read_bytes(), XLSX))
     if not attachments:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT, "Attach the signed copy or the Excel file"
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "Attach the PDF, the signed copy or the Excel file",
         )
 
     to, cc = _addresses(body.to), _addresses(body.cc)

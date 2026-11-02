@@ -152,8 +152,14 @@ def test_email_draft_uses_the_company_manager(logged_in: TestClient, tn: int) ->
     draft = logged_in.get(f"/api/bills/{bill['id']}/email-draft").json()
     assert draft["to"] == "manager@example.com"
     assert draft["subject"] == "Invoice 001 dated 02/03/2026 - Demo Enterprises"
-    assert draft["body"].startswith("Dear Ravi,")
-    assert "Rs. 29,500.00" in draft["body"]
+    assert draft["body"] == (
+        "Dear Sir\n"
+        "As I'm hereby sending the copy of bill in a attachment file\n"
+        "Please refer the same\n"
+        "Thanking you\n"
+        "With regards\n"
+        "Krishnamoorthi A\n"
+    )
 
 
 def test_send_signed_copy(gmail: TestClient, tn: int, mailer: FakeMailer) -> None:

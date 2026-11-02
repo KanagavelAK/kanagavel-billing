@@ -1,9 +1,10 @@
 """Fill the master invoice template with one bill and return the .xlsx bytes.
 
 Only cell values are written; every style, size, border and print setting comes from
-the template untouched, so generated bills look exactly like the original. The one
-exception is amounts with paise: those get 2 decimals ("63.50"), and item numbers that
-would not fit their narrow column shrink to fit instead of losing digits.
+the template untouched, so generated bills look exactly like the original. The
+exceptions: amounts with paise get 2 decimals ("63.50"), item numbers that would not fit
+their narrow column shrink to fit instead of losing digits, and the HSN/SAC heading is
+smaller so it fits its column.
 """
 
 import io
@@ -13,7 +14,7 @@ from pathlib import Path
 
 from openpyxl import load_workbook
 from openpyxl.cell import Cell
-from openpyxl.styles import Alignment
+from openpyxl.styles import Alignment, Font
 from openpyxl.worksheet.worksheet import Worksheet
 
 from app.excel import layout
@@ -147,7 +148,9 @@ def _write_items(ws: Worksheet, items: tuple[LineItem, ...]) -> None:
         _set_item_number(ws[f"{cols['amount']}{row}"], item.amount, money=True)
 
 
-def render_invoice(doc: InvoiceDocument, template: Path = layout.MASTER_TEMPLATE) -> bytes:
+def render_invoice(
+    doc: InvoiceDocument, template: Path = layout.MASTER_TEMPLATE, signature: bytes | None = None
+) -> bytes:
     if not doc.items:
         raise InvoiceRenderError("a bill needs at least one item")
     if len(doc.items) > layout.MAX_ITEMS:
@@ -159,6 +162,16 @@ def render_invoice(doc: InvoiceDocument, template: Path = layout.MASTER_TEMPLATE
     ws = wb[layout.SHEET]
     _fill_placeholders(ws, _placeholder_values(doc))
     _write_items(ws, doc.items)
+    heading = ws[layout.HSN_HEADING_CELL]
+    font = heading.font
+    heading.font = Font(
+        name=font.name,
+        sz=layout.HSN_HEADING_SIZE,
+        b=font.b,
+        color=font.color,
+        family=font.family,
+        scheme=font.scheme,
+    )
     _shrink_to_fit(ws[layout.AMOUNT_IN_WORDS_CELL])  # long lakh/crore wording stays in its box
     for ref in layout.PARTY_NAME_CELLS:
         _shrink_to_fit(ws[ref], one_line=True)
@@ -170,4 +183,4 @@ def render_invoice(doc: InvoiceDocument, template: Path = layout.MASTER_TEMPLATE
 
     buffer = io.BytesIO()
     wb.save(buffer)
-    return restore_logo(buffer.getvalue(), layout.LOGO_PICTURE.read_bytes())
+    return restore_logo(buffer.getvalue(), layout.LOGO_PICTURE.read_bytes(), signature)

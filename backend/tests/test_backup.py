@@ -50,7 +50,8 @@ def one_bill(logged_in: TestClient) -> dict:
 
 def test_back_up_now_and_list(logged_in: TestClient, settings: Settings, one_bill: dict) -> None:
     made = _back_up(logged_in)
-    assert made["kind"] == "Back up now" and made["bills"] == 1 and made["files"] == 1
+    # Two files: the bill in its company folder and its copy in All Bills.
+    assert made["kind"] == "Back up now" and made["bills"] == 1 and made["files"] == 2
     listing = logged_in.get("/api/backups").json()
     assert listing["folder"] == "D:\\KanagavelBackups"
     assert [b["name"] for b in listing["backups"]] == [made["name"]]
@@ -59,7 +60,7 @@ def test_back_up_now_and_list(logged_in: TestClient, settings: Settings, one_bil
         names = zf.namelist()
         assert "database/bills.json" in names and "database/user_sessions.json" not in names
         excel = [n for n in names if n.startswith("files/") and n.endswith(".xlsx")]
-        assert len(excel) == 1
+        assert len(excel) == 2
         assert json.loads(zf.read("manifest.json"))["business_name"] == "Demo Enterprises"
 
     download = logged_in.get(f"/api/backups/{made['name']}")
@@ -71,7 +72,7 @@ def test_restore_puts_everything_back(
     logged_in: TestClient, settings: Settings, one_bill: dict
 ) -> None:
     made = _back_up(logged_in)
-    excel = next(settings.data_dir.rglob("*.xlsx"))
+    excel = next(settings.data_dir.glob("*/Bills/*/*.xlsx"))
     original = excel.read_bytes()
 
     # Changes after the backup: a new company and bill, and the old file damaged.
@@ -91,7 +92,7 @@ def test_restore_puts_everything_back(
     _login(logged_in)
     assert [c["name"] for c in logged_in.get("/api/companies").json()] == [TN["name"]]
     assert excel.read_bytes() == original
-    assert len(list(settings.data_dir.rglob("*.xlsx"))) == 1
+    assert len(list(settings.data_dir.rglob("*.xlsx"))) == 2  # the bill and its All Bills copy
     assert not any(p.name.startswith(".restore") for p in settings.data_dir.iterdir())
 
     # New rows carry on after the restored ones.

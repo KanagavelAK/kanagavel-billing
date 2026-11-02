@@ -70,6 +70,8 @@ export type Bill = BillSummary & {
   signed_copy_name: string;
   signed_copy_location: string;
   signed_copy_uploaded_at: string | null;
+  pdf_name: string;
+  pdf_location: string;
   can_delete: boolean;
 };
 
@@ -92,6 +94,7 @@ export type BillStats = { month_label: string; month_total: string; month_count:
 
 export const excelUrl = (id: number) => `/api/bills/${id}/excel`;
 export const signedCopyUrl = (id: number) => `/api/bills/${id}/signed-copy`;
+export const pdfUrl = (id: number) => `/api/bills/${id}/pdf`;
 
 export function useBillYears() {
   return useQuery({ queryKey: ["bills", "years"], queryFn: () => api<number[]>("/bills/years") });
@@ -171,11 +174,18 @@ export function useRemoveSignedCopy() {
   return useBillMutation((id: number) => api<null>(`/bills/${id}/signed-copy`, { method: "DELETE" }));
 }
 
+export function useMakePdf() {
+  return useBillMutation((id: number) =>
+    api<{ pdf_name: string }>(`/bills/${id}/pdf`, { method: "POST" }),
+  );
+}
+
 export type SendBillEmail = {
   to: string;
   cc: string;
   subject: string;
   body: string;
+  attach_pdf: boolean;
   attach_signed_copy: boolean;
   attach_excel: boolean;
 };

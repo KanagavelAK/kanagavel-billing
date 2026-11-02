@@ -118,7 +118,17 @@ type PartyLines = {
   gstin: string;
 };
 
-function PartyBlock({ title, party, picker }: { title: string; party?: PartyLines; picker?: ReactNode }) {
+function PartyBlock({
+  title,
+  party,
+  picker,
+  note,
+}: {
+  title: string;
+  party?: PartyLines;
+  picker?: ReactNode;
+  note?: ReactNode;
+}) {
   return (
     <div className="px-4 py-2.5 text-sm leading-6 text-slate-800">
       <p className="font-bold">{title}</p>
@@ -134,6 +144,7 @@ function PartyBlock({ title, party, picker }: { title: string; party?: PartyLine
       ) : (
         <p className="text-slate-400">Choose the company to bill.</p>
       )}
+      {note}
     </div>
   );
 }
@@ -144,7 +155,7 @@ function ItemsHead() {
       <tr className="bg-slate-50 text-sm font-bold text-slate-900">
         <th className={`${CELL} w-12 px-1 py-2`}>S.No</th>
         <th className={`${CELL} px-2 py-2`}>Description</th>
-        <th className={`${CELL} w-24 px-1 py-2`}>SAC Code</th>
+        <th className={`${CELL} w-24 px-1 py-2`}>HSN/SAC code</th>
         <th className={`${CELL} w-20 px-1 py-2`}>Qty</th>
         <th className={`${CELL} w-20 px-1 py-2`}>unit</th>
         <th className={`${CELL} w-28 px-1 py-2`}>Rate</th>
@@ -354,6 +365,21 @@ export function BillEditor({
                   </Link>
                 </div>
               }
+              note={
+                company &&
+                (company.email ? (
+                  <p className="mt-1 text-slate-600">
+                    Manager's email: <strong>{company.email}</strong>
+                  </p>
+                ) : (
+                  <p className="mt-1 text-amber-700">
+                    No manager's email saved.{" "}
+                    <Link to={`/companies/${company.id}`} target="_blank" className="font-medium underline">
+                      Add it
+                    </Link>
+                  </p>
+                ))
+              }
             />
             <PartyBlock
               title="Details of Consignee (Shipped to)"
@@ -392,7 +418,7 @@ export function BillEditor({
                     {(["hsn_sac", "qty", "unit", "rate"] as const).map((field) => (
                       <td key={field} className={`${CELL} ${errorRing(cellError(i, field))}`}>
                         <input
-                          aria-label={`Item ${i + 1} ${field === "hsn_sac" ? "SAC code" : field}`}
+                          aria-label={`Item ${i + 1} ${field === "hsn_sac" ? "HSN/SAC code" : field}`}
                           value={row[field]}
                           inputMode={field === "qty" || field === "rate" ? "decimal" : undefined}
                           onChange={(e) => update(i, { [field]: e.target.value })}

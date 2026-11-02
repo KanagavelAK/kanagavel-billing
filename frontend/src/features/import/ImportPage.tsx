@@ -21,9 +21,14 @@ function isExcel(file: File) {
   return /\.xlsx?$/i.test(file.name) && !file.name.startsWith("~$");
 }
 
+/** All Bills holds copies of the bills in the company folders; reading both would count them twice. */
+function isAllBillsCopy(file: File) {
+  return file.webkitRelativePath.split("/").includes("All Bills");
+}
+
 function PickFiles({ onPick, busy }: { onPick: (files: File[], ignored: number) => void; busy: boolean }) {
   const pick = (e: ChangeEvent<HTMLInputElement>) => {
-    const all = Array.from(e.target.files ?? []);
+    const all = Array.from(e.target.files ?? []).filter((f) => !isAllBillsCopy(f));
     e.target.value = ""; // choosing the same folder again still fires
     if (all.length) onPick(all.filter(isExcel), all.filter((f) => !isExcel(f)).length);
   };

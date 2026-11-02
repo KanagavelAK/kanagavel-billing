@@ -1,0 +1,257 @@
+"""The signature and heading on new bills, the All Bills folder, and the PDF of a bill."""
+
+import io
+import os
+import shutil
+import zipfile
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from openpyxl import load_workbook
+
+from app.bills import sending, service
+from app.bills.models import Bill
+from app.core.config import Settings
+from app.excel import layout, pdf
+from app.excel.preview import sheet_preview
+from app.excel.renderer import render_invoice
+from app.excel.repair import repair_bill
+from tests.conftest import FakeMailer
+from tests.sample_data import ONE_SERVICE, TN_COMPANY, make_invoice
+from tests.test_bills import KA, TN, _bill, _company
+from tests.test_sending import gmail  # noqa: F401
+
+SIGNATURE = layout.LOGO_PICTURE.read_bytes()  # any PNG will do
+MADE_PDF = b"%PDF-1.4 made from the bill"
+EXCEL = "2025/Bills/M-S.Sample Traders/001-M-S.Sample Traders-001.xlsx"
+COPY = "2025/All Bills/001-M-S.Sample Traders-001.xlsx"
+PDF = "2025/PDF Bills/M-S.Sample Traders/001-M-S.Sample Traders-001.pdf"
+
+
+@pytest.fixture
+def tn(logged_in: TestClient) -> int:
+    return _company(logged_in, {**TN, "email": "manager@example.com"})
+
+
+@pytest.fixture
+def converter(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sending, "excel_to_pdf", lambda excel: MADE_PDF)
+
+
+def _edit_body(bill: dict, company_id: int) -> dict:
+    items = [{"description": i["description"], "amount": i["amount"]} for i in bill["items"]]
+    return {"company_id": company_id, "bill_date": "2026-03-02", "items": items}
+
+
+# --- Heading and signature --------------------------------------------------------------
+
+
+def test_heading_fits_its_column() -> None:
+    xlsx = render_invoice(make_invoice(TN_COMPANY, ONE_SERVICE))
+    cell = load_workbook(io.BytesIO(xlsx))[layout.SHEET][layout.HSN_HEADING_CELL]
+    assert cell.value == "HSN/SAC code"
+    assert cell.font.sz == layout.HSN_HEADING_SIZE
+    assert cell.font.b
+
+
+def test_new_bill_carries_the_signature(tn: int, logged_in: TestClient, settings: Settings) -> None:
+    settings.data_dir.mkdir(parents=True)
+    (settings.data_dir / "signature.png").write_bytes(SIGNATURE)
+    _bill(logged_in, tn)
+    excel = settings.data_dir / EXCEL
+    with zipfile.ZipFile(excel) as z:
+        assert z.read("xl/media/signature.png") == SIGNATURE
+        assert z.testzip() is None
+    pictures = sheet_preview(excel)["drawings"]
+    assert len(pictures) == 2
+    logo, signature = pictures
+    assert signature["y"] > logo["y"] and signature["w"] > 0 and signature["h"] > 0
+
+
+def test_bill_without_a_signature_file_still_saves(
+    tn: int, logged_in: TestClient, settings: Settings
+) -> None:
+    _bill(logged_in, tn)
+    assert len(sheet_preview(settings.data_dir / EXCEL)["drawings"]) == 1
+
+
+def test_a_signed_bill_needs_no_repair() -> None:
+    xlsx = render_invoice(make_invoice(TN_COMPANY, ONE_SERVICE), signature=SIGNATURE)
+    assert repair_bill(xlsx) is None
+
+
+# --- All Bills folder ---------------------------------------------------------------------
+
+
+def test_all_bills_copy_follows_the_bill(
+    tn: int, logged_in: TestClient, settings: Settings
+) -> None:
+    bill = _bill(logged_in, tn)
+    data = settings.data_dir
+    assert (data / COPY).read_bytes() == (data / EXCEL).read_bytes()
+
+    ka = _company(logged_in, KA)
+    assert logged_in.put(f"/api/bills/{bill['id']}", json=_edit_body(bill, ka)).status_code == 200
+    moved = data / "2025/All Bills/001-M-S.Example Packaging LLP-001.xlsx"
+    assert moved.is_file()
+    assert not (data / COPY).exists()
+
+    assert logged_in.delete(f"/api/bills/{bill['id']}").status_code == 204
+    assert not moved.exists()
+
+
+def test_cancelled_bill_stays_in_all_bills(
+    tn: int, logged_in: TestClient, settings: Settings
+) -> None:
+    bill = _bill(logged_in, tn)
+    assert logged_in.post(f"/api/bills/{bill['id']}/cancel").status_code == 200
+    assert (settings.data_dir / COPY).is_file()
+
+
+def test_sync_copies_only_what_is_missing_or_changed(tmp_path: Path) -> None:
+    source = tmp_path / "2023/Bills/ABC/007-ABC-007.xlsx"
+    source.parent.mkdir(parents=True)
+    source.write_bytes(b"old bill")
+    (source.parent / "~$007-ABC-007.xlsx").write_bytes(b"lock")
+    copy = tmp_path / "2023/All Bills/007-ABC-007.xlsx"
+
+    assert service.sync_all_bills(tmp_path) == 1
+    assert copy.read_bytes() == b"old bill"
+    assert source.read_bytes() == b"old bill"
+    assert [p.name for p in copy.parent.iterdir()] == [copy.name]
+    assert service.sync_all_bills(tmp_path) == 0
+
+    source.write_bytes(b"repaired bill")
+    assert service.sync_all_bills(tmp_path) == 1
+    assert copy.read_bytes() == b"repaired bill"
+
+
+def test_all_bills_files_sort_in_bill_number_order(tmp_path: Path) -> None:
+    for number, company in (("010", "A"), ("002", "Z"), ("001", "M")):
+        path = tmp_path / "2023/Bills" / company / f"{number}-{company}-{number}.xlsx"
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b"bill")
+    service.sync_all_bills(tmp_path)
+    names = sorted(p.name[:3] for p in (tmp_path / "2023/All Bills").iterdir())
+    assert names == ["001", "002", "010"]
+
+
+# --- PDF ----------------------------------------------------------------------------------
+
+
+@pytest.mark.usefixtures("converter")
+def test_make_and_preview_pdf(tn: int, logged_in: TestClient, settings: Settings) -> None:
+    bill = _bill(logged_in, tn)
+    url = f"/api/bills/{bill['id']}"
+    assert logged_in.get(url).json()["pdf_name"] == ""
+    assert logged_in.get(f"{url}/pdf").status_code == 404
+
+    made = logged_in.post(f"{url}/pdf")
+    assert made.status_code == 200, made.text
+    assert (settings.data_dir / PDF).read_bytes() == MADE_PDF
+    assert (settings.data_dir / EXCEL).is_file()  # the Excel file stays
+
+    detail = logged_in.get(url).json()
+    assert detail["pdf_name"] == "001-M-S.Sample Traders-001.pdf"
+    assert detail["pdf_location"].startswith("D:\\KanagavelData\\2025\\PDF Bills\\")
+    preview = logged_in.get(f"{url}/pdf")
+    assert preview.content == MADE_PDF
+    assert preview.headers["content-type"] == "application/pdf"
+    assert preview.headers["content-disposition"].startswith("inline")
+
+
+@pytest.mark.usefixtures("converter")
+def test_editing_a_bill_means_making_the_pdf_again(
+    tn: int, logged_in: TestClient, settings: Settings
+) -> None:
+    bill = _bill(logged_in, tn)
+    url = f"/api/bills/{bill['id']}"
+    logged_in.post(f"{url}/pdf")
+    assert logged_in.put(url, json=_edit_body(bill, tn)).status_code == 200
+    assert logged_in.get(url).json()["pdf_name"] == ""
+    assert not (settings.data_dir / PDF).exists()
+
+
+@pytest.mark.usefixtures("converter")
+def test_changed_excel_file_outdates_the_pdf(
+    tn: int, logged_in: TestClient, settings: Settings
+) -> None:
+    bill = _bill(logged_in, tn)
+    url = f"/api/bills/{bill['id']}"
+    logged_in.post(f"{url}/pdf")
+    newer = (settings.data_dir / PDF).stat().st_mtime + 60
+    os.utime(settings.data_dir / EXCEL, (newer, newer))
+    assert logged_in.get(url).json()["pdf_name"] == ""
+    assert logged_in.get(f"{url}/pdf").status_code == 404
+
+
+@pytest.mark.usefixtures("converter")
+def test_deleting_a_bill_removes_its_pdf(
+    tn: int, logged_in: TestClient, settings: Settings
+) -> None:
+    bill = _bill(logged_in, tn)
+    logged_in.post(f"/api/bills/{bill['id']}/pdf")
+    assert logged_in.delete(f"/api/bills/{bill['id']}").status_code == 204
+    assert not (settings.data_dir / PDF).exists()
+
+
+@pytest.mark.usefixtures("converter")
+def test_cancelled_bill_gets_no_pdf(tn: int, logged_in: TestClient) -> None:
+    bill = _bill(logged_in, tn)
+    logged_in.post(f"/api/bills/{bill['id']}/cancel")
+    assert logged_in.post(f"/api/bills/{bill['id']}/pdf").status_code == 409
+
+
+def test_pdf_problem_is_explained(
+    tn: int, logged_in: TestClient, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(shutil, "which", lambda name: None)
+    bill = _bill(logged_in, tn)
+    response = logged_in.post(f"/api/bills/{bill['id']}/pdf")
+    assert response.status_code == 502
+    assert "update.bat" in response.json()["detail"]
+    assert not (settings.data_dir / PDF).exists()
+
+
+@pytest.mark.skipif(shutil.which("soffice") is None, reason="LibreOffice is in the Docker image")
+def test_real_conversion(tmp_path: Path) -> None:
+    excel = tmp_path / "bill.xlsx"
+    excel.write_bytes(render_invoice(make_invoice(TN_COMPANY, ONE_SERVICE), signature=SIGNATURE))
+    assert pdf.excel_to_pdf(excel).startswith(b"%PDF")
+
+
+# --- Email ----------------------------------------------------------------------------------
+
+
+@pytest.mark.usefixtures("converter")
+def test_email_attaches_the_pdf(gmail: TestClient, mailer: FakeMailer) -> None:  # noqa: F811
+    tn = _company(gmail, {**TN, "email": "manager@example.com"})
+    bill = _bill(gmail, tn)
+    url = f"/api/bills/{bill['id']}"
+    body = {
+        "to": "manager@example.com",
+        "subject": "Invoice 001",
+        "body": "Hi",
+        "attach_pdf": True,
+        "attach_signed_copy": False,
+    }
+    not_yet = gmail.post(f"{url}/email", json=body)
+    assert not_yet.status_code == 409
+    assert "Make the PDF first" in not_yet.json()["detail"]
+
+    gmail.post(f"{url}/pdf")
+    response = gmail.post(f"{url}/email", json=body)
+    assert response.status_code == 200, response.text
+    attachment = mailer.sent[-1].attachments[0]
+    assert (attachment.filename, attachment.content) == (
+        "001-M-S.Sample Traders-001.pdf",
+        MADE_PDF,
+    )
+    assert attachment.mime_type == "application/pdf"
+
+
+def test_bill_paths_use_the_year_of_the_bill() -> None:
+    bill = Bill(fy=2025, file_path=EXCEL)
+    assert service.pdf_path(bill) == PDF
+    assert service.all_bills_path(EXCEL) == COPY

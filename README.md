@@ -68,6 +68,19 @@ the accountant's GSTR-3B return is the final figure.
 **Download for Excel (.csv)** for the accountant), and customers / suppliers ranked by amount
 with what they owe and how many days they take to pay. Click a name for its full history.
 
+## Signature, PDF and the All Bills folder
+
+New bills print the signature in `signature.png` in the data folder (for example
+`D:\KanagavelData\signature.png`). Replace that file to change it; backups include it. It is
+not kept in Git.
+
+On a bill's page, **Convert Excel to PDF** makes a PDF, **Preview PDF** opens it, and the email
+form then attaches it. PDFs are saved in `<year>\PDF Bills\<Company>\`. After a bill is edited,
+convert it again.
+
+`<year>\All Bills\` holds a copy of every bill of that year in invoice number order. Edit bills
+in the app, not in this folder.
+
 ## Email (Gmail)
 
 Signed bills (each to its own company's manager email) and "forgot password" links are sent

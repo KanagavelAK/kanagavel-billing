@@ -113,6 +113,8 @@ class BillOut(BillSummary):
     signed_copy_name: str  # file name, empty when no signed copy is uploaded
     signed_copy_location: str
     signed_copy_uploaded_at: datetime | None
+    pdf_name: str  # file name, empty until "Convert Excel to PDF" is pressed
+    pdf_location: str
     can_delete: bool
     created_at: datetime
     updated_at: datetime

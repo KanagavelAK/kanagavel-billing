@@ -16,6 +16,7 @@ from app.backup.router import router as backups_router
 from app.billing.states import STATES
 from app.bills.router import router as bills_router
 from app.bills.sending import router as bill_sending_router
+from app.bills.service import sync_all_bills
 from app.business.router import router as business_router
 from app.core.config import get_settings
 from app.core.db import get_db
@@ -37,6 +38,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # Bills saved before the template fix still have a line through the address.
     settings = app.dependency_overrides.get(get_settings, get_settings)()  # tests use a temp dir
     repair_saved_bills(settings.data_dir)
+    sync_all_bills(settings.data_dir)
     daily = asyncio.create_task(daily_backups(settings)) if settings.auto_backup else None
     yield
     if daily:

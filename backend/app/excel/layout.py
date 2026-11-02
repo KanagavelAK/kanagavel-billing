@@ -27,6 +27,10 @@ ITEM_COLUMNS = {
     "amount": "P",
 }
 
+# "HSN/SAC code" is longer than the old heading: smaller text keeps "HSN/SAC" on one line.
+HSN_HEADING_CELL = "L19"
+HSN_HEADING_SIZE = 11
+
 MAX_TAX_LINES = 2
 AMOUNT_IN_WORDS_CELL = "A44"
 DATE_FORMAT = "%d/%m/%Y"

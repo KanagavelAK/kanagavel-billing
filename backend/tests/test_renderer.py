@@ -57,8 +57,8 @@ def assert_same_format(
 ) -> None:
     for row in expected[PRINT_RANGE]:
         for cell in row:
-            if cell.coordinate in skip:
-                continue
+            if cell.coordinate in skip or cell.coordinate == layout.HSN_HEADING_CELL:
+                continue  # the heading is smaller on purpose (see test_bill_outputs)
             other = actual[cell.coordinate]
             got = _style(other)
             want = _style(cell)

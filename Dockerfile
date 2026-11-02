@@ -23,6 +23,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     FRONTEND_DIST=/app/frontend_dist \
     TZ=Asia/Kolkata
 
+# LibreOffice makes the PDFs (needs internet the first time). Carlito has Calibri's letter widths,
+# so bills lay out the same as in Excel.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libreoffice-calc fonts-crosextra-carlito \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 COPY backend/requirements.txt ./requirements.txt
 RUN --mount=type=bind,source=vendor,target=/vendor \

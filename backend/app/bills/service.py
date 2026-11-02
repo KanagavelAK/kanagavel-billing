@@ -1,6 +1,8 @@
 """Saving sales bills: totals, bill numbers and the Excel file in the year/company folder."""
 
+import logging
 import os
+import shutil
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path, PurePosixPath
 
@@ -17,7 +19,17 @@ from app.business.models import BusinessProfile
 from app.excel import document as doc
 from app.excel.renderer import render_invoice
 from app.parties.models import Company
-from app.storage.paths import BILLS, SIGNED_COPIES, bill_filename, safe_name
+from app.storage.paths import (
+    ALL_BILLS,
+    BILLS,
+    PDF_BILLS,
+    SIGNATURE_FILE,
+    SIGNED_COPIES,
+    bill_filename,
+    safe_name,
+)
+
+log = logging.getLogger(__name__)
 
 _PAISE = Decimal("0.01")
 
@@ -158,6 +170,27 @@ def signed_copy_path(bill: Bill, extension: str) -> str:
     )
 
 
+def all_bills_path(relative: str) -> str:
+    """The copy of a bill in its year's common folder, e.g. "2025/All Bills/014-ABC-014.xlsx"."""
+    excel = PurePosixPath(relative)
+    return str(PurePosixPath(excel.parts[0], ALL_BILLS, excel.name))
+
+
+def pdf_path(bill: Bill) -> str:
+    """Named like the bill's Excel file, e.g. "2025/PDF Bills/ABC/014-ABC-014.pdf"."""
+    excel = PurePosixPath(bill.file_path)
+    return str(PurePosixPath(str(bill.fy), PDF_BILLS, excel.parent.name, excel.stem + ".pdf"))
+
+
+def current_pdf(data_dir: Path, bill: Bill) -> Path | None:
+    """The bill's PDF, unless the Excel file has changed since (then it must be made again)."""
+    pdf, excel = data_dir / pdf_path(bill), data_dir / bill.file_path
+    try:
+        return pdf if pdf.stat().st_mtime >= excel.stat().st_mtime else None
+    except OSError:
+        return None
+
+
 def move_file(data_dir: Path, old: str, new: str) -> None:
     """Move a stored file (e.g. when a bill's company changes); missing files are ignored."""
     if old == new:
@@ -183,7 +216,7 @@ def display_path(relative: str, data_dir: Path, host_data_dir: str) -> str:
     return str(data_dir / relative)
 
 
-def render_bill(bill: Bill, business: BusinessProfile) -> bytes:
+def render_bill(bill: Bill, business: BusinessProfile, signature: bytes | None = None) -> bytes:
     party = doc.Party(
         name=bill.company_name,
         address_lines=(bill.company_address1, bill.company_address2, bill.company_address3),
@@ -219,7 +252,8 @@ def render_bill(bill: Bill, business: BusinessProfile) -> bytes:
             tax_lines=gst.tax_lines,
             total=bill.total,
             amount_in_words=bill.amount_in_words,
-        )
+        ),
+        signature=signature,
     )
 
 
@@ -236,6 +270,50 @@ def write_file(data_dir: Path, relative: str, content: bytes) -> None:
             f"Could not save the Excel file {target.name}. If it is open in Excel, "
             "close it and save again."
         ) from exc
+
+
+def write_bill_file(data_dir: Path, relative: str, content: bytes) -> None:
+    """Save a bill's Excel file and its copy in the year's All Bills folder."""
+    write_file(data_dir, relative, content)
+    try:
+        write_file(data_dir, all_bills_path(relative), content)
+    except BillFileError as exc:  # e.g. the copy is open in Excel; put right at the next start
+        log.warning("Could not update the All Bills copy: %s", exc)
+
+
+def save_bill_file(data_dir: Path, bill: Bill, business: BusinessProfile) -> None:
+    """Make the bill's Excel file, with the signature when there is one."""
+    signature = data_dir / SIGNATURE_FILE
+    content = render_bill(bill, business, signature.read_bytes() if signature.is_file() else None)
+    write_bill_file(data_dir, bill.file_path, content)
+
+
+def remove_bill_file(data_dir: Path, relative: str) -> None:
+    remove_file(data_dir, relative)
+    remove_file(data_dir, all_bills_path(relative))
+
+
+def sync_all_bills(data_dir: Path) -> int:
+    """Give every saved bill an up-to-date copy in All Bills. Returns how many were copied."""
+    count = 0
+    for source in sorted(data_dir.glob(f"*/{BILLS}/*/*.xlsx")):
+        if source.name.startswith("~$"):
+            continue  # Excel's lock file for an open workbook
+        target = source.parents[2] / ALL_BILLS / source.name
+        temp = target.with_name(target.name + ".saving")
+        try:
+            if target.is_file():
+                new, old = source.stat(), target.stat()
+                if new.st_size == old.st_size and old.st_mtime >= new.st_mtime:
+                    continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, temp)
+            os.replace(temp, target)
+            count += 1
+        except OSError as exc:  # e.g. open in Excel; tried again next start
+            temp.unlink(missing_ok=True)
+            log.warning("Could not copy %s to All Bills: %s", source.name, exc)
+    return count
 
 
 def remove_file(data_dir: Path, relative: str) -> None:

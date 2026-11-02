@@ -357,12 +357,12 @@ async def commit(
         for plan, bill in zip(
             (p for p in planned if p.row.status == "imported"), imported, strict=True
         ):
-            service.write_file(settings.data_dir, bill.file_path, contents[plan.row.file_name])
+            service.write_bill_file(settings.data_dir, bill.file_path, contents[plan.row.file_name])
             written.append(bill.file_path)
     except service.BillFileError as exc:
         db.rollback()
         for path in written:
-            service.remove_file(settings.data_dir, path)
+            service.remove_bill_file(settings.data_dir, path)
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from None
 
     audit.record(

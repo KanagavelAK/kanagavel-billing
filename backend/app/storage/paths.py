@@ -3,8 +3,11 @@
 Layout (year = financial year start, e.g. Apr 2025–Mar 2026 → "2025"):
 
     <root>/<year>/Bills/<Company>/<no>-<Company>-<no>.xlsx
+    <root>/<year>/All Bills/<no>-<Company>-<no>.xlsx    (a copy of every bill, in number order)
+    <root>/<year>/PDF Bills/<Company>/<no>-<Company>-<no>.pdf
     <root>/<year>/Signed Copies/<Company>/...
     <root>/<year>/Purchase Bills/<Supplier>/...
+    <root>/signature.png                                (printed on new bills)
 """
 
 import re
@@ -12,7 +15,10 @@ from datetime import date
 from pathlib import Path
 
 BILLS = "Bills"
+ALL_BILLS = "All Bills"
+PDF_BILLS = "PDF Bills"
 SIGNED_COPIES = "Signed Copies"
+SIGNATURE_FILE = "signature.png"
 PURCHASE_BILLS = "Purchase Bills"
 
 # A name appears in both the folder and the file: Excel can't open paths over 218 characters.

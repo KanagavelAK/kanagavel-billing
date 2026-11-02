@@ -54,6 +54,7 @@ def _bill(db: Session, bill_id: int) -> Bill:
 
 
 def _out(db: Session, bill: Bill, settings: Settings) -> BillOut:
+    pdf = service.current_pdf(settings.data_dir, bill)
     return BillOut.model_validate(
         {
             **{c: getattr(bill, c) for c in BillOut.model_fields if hasattr(bill, c)},
@@ -72,6 +73,12 @@ def _out(db: Session, bill: Bill, settings: Settings) -> BillOut:
                 bill.signed_copy_path, settings.data_dir, settings.host_data_dir
             )
             if bill.signed_copy_path
+            else "",
+            "pdf_name": pdf.name if pdf else "",
+            "pdf_location": service.display_path(
+                service.pdf_path(bill), settings.data_dir, settings.host_data_dir
+            )
+            if pdf
             else "",
             **payment_fields(bill, local_today(settings)),
         }
@@ -112,7 +119,7 @@ def _check_total(bill: Bill) -> None:
 
 def _save_file(bill: Bill, business: BusinessProfile, settings: Settings) -> None:
     try:
-        service.write_file(settings.data_dir, bill.file_path, service.render_bill(bill, business))
+        service.save_bill_file(settings.data_dir, bill, business)
     except service.BillFileError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from None
 
@@ -236,6 +243,7 @@ def update_bill(
     company = _company(db, body.company_id)
     before = _snapshot(bill)
     old_path = bill.file_path
+    old_pdf = service.pdf_path(bill)
     service.apply_bill(bill, body, company, business)
     _check_total(bill)
     bill.file_path = service.relative_path(bill)
@@ -243,7 +251,8 @@ def update_bill(
     db.flush()
     _save_file(bill, business, settings)
     if old_path != bill.file_path:
-        service.remove_file(settings.data_dir, old_path)
+        service.remove_bill_file(settings.data_dir, old_path)
+    service.remove_file(settings.data_dir, old_pdf)  # no longer matches the bill: make it again
     if bill.signed_copy_path:  # keep the signed copy next to the bill's new name/folder
         new_scan = service.signed_copy_path(bill, "." + bill.signed_copy_path.rsplit(".", 1)[-1])
         try:
@@ -304,10 +313,12 @@ def delete_bill(
     service.release_number(db, bill)
     path = bill.file_path
     scan = bill.signed_copy_path
+    pdf = service.pdf_path(bill)
     audit.record(db, "bill.deleted", entity_type="bill", entity_id=str(bill.id), **_snapshot(bill))
     db.delete(bill)
     db.commit()
-    service.remove_file(settings.data_dir, path)
+    service.remove_bill_file(settings.data_dir, path)
+    service.remove_file(settings.data_dir, pdf)
     if scan:
         service.remove_file(settings.data_dir, scan)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
