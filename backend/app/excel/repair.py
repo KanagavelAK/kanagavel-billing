@@ -252,14 +252,29 @@ def repair_bill(content: bytes) -> bytes | None:
         return None
 
 
+def _hide_other_sheets(wb: _Workbook) -> None:
+    """Old bills have a second sheet with text on it. A PDF maker prints every visible sheet."""
+    workbook = wb.parts["xl/workbook.xml"].decode("utf-8")
+    sheets = re.findall(r"<sheet\b[^>]*>", workbook)
+    bill = next((s for s in sheets if f'name="{layout.SHEET}"' in s), sheets[0])
+    for sheet in sheets:
+        if sheet != bill:
+            plain = re.sub(r'\s*\bstate="[^"]*"', "", sheet)
+            hidden = re.sub(r"<sheet\b", '<sheet state="hidden"', plain, count=1)
+            workbook = workbook.replace(sheet, hidden)
+    wb.parts["xl/workbook.xml"] = workbook.encode("utf-8")
+
+
 def for_pdf(content: bytes, signature: bytes | None) -> bytes:
     """A bill as it should look in its PDF; the saved file itself stays as it is.
 
-    Takes away the line through "DATE:" and adds the signature, which bills saved before the
-    signature don't have. If the file isn't a normal bill, it is used as it is.
+    Keeps only the bill's own sheet, takes away the line through "DATE:" and adds the signature,
+    which bills saved before the signature don't have. If the file isn't a normal bill, it is
+    used as it is.
     """
     try:
         wb = _Workbook(content)
+        _hide_other_sheets(wb)
         cell = layout.DATE_LINE_CELL
         if _cell_tag(wb.sheet, cell) and _has_side(wb, cell, "right"):
             _remove_side(wb, cell, "right")

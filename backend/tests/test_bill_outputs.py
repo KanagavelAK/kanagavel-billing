@@ -2,6 +2,7 @@
 
 import io
 import os
+import re
 import shutil
 import zipfile
 from pathlib import Path
@@ -129,6 +130,28 @@ def test_browser_preview_has_no_line_through_date(tmp_path: Path) -> None:
     below = next(c for c in cells if (c["r"], c["c"]) == (11, 7))
     assert "right" not in date_cell["borders"] and "top" in date_cell["borders"]
     assert "right" in below["borders"]
+
+
+def _with_second_sheet() -> bytes:
+    wb = load_workbook(io.BytesIO(render_invoice(make_invoice(TN_COMPANY, ONE_SERVICE))))
+    wb.create_sheet("Sheet2")["A1"] = "Details of Consignee (Shipped to)"
+    buffer = io.BytesIO()
+    wb.save(buffer)
+    return buffer.getvalue()
+
+
+def test_pdf_copy_keeps_only_the_bill_sheet() -> None:
+    old_bill = _with_second_sheet()
+    copy = load_workbook(io.BytesIO(for_pdf(old_bill, SIGNATURE)))
+    assert copy[layout.SHEET].sheet_state == "visible"
+    assert copy["Sheet2"].sheet_state == "hidden"
+    assert load_workbook(io.BytesIO(old_bill))["Sheet2"].sheet_state == "visible"
+
+
+@pytest.mark.skipif(shutil.which("soffice") is None, reason="LibreOffice is in the Docker image")
+def test_old_bill_with_a_second_sheet_makes_one_page(tmp_path: Path) -> None:
+    made = pdf.excel_to_pdf(_as_file(tmp_path, _with_second_sheet()), SIGNATURE)
+    assert len(re.findall(rb"/Type\s*/Page\b", made)) == 1
 
 
 def test_not_a_bill_is_used_as_it_is() -> None:

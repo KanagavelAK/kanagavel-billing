@@ -60,8 +60,9 @@ build reuses that old `dist`: delete it so the screens rebuild.
   in the browser.
 - **PDF:** `excel/pdf.py` runs LibreOffice (in the Docker image, with Carlito in place of Calibri),
   saved under `<year>/PDF Bills/`. A PDF older than its Excel file counts as missing. It is made
-  from a temporary copy (`repair.for_pdf`): adds the signature and removes the H11 border, which
-  LibreOffice draws through "DATE:" and Excel hides.
+  from a temporary copy (`repair.for_pdf`): hides the second sheet old bills have (LibreOffice
+  prints every visible sheet), adds the signature and removes the H11 border, which LibreOffice
+  draws through "DATE:" and Excel hides.
 - **All Bills:** `service.write_bill_file` writes both copies; `sync_all_bills` tops up at startup.
   Importing a year folder that has All Bills reads only that folder, so bills aren't read twice.
 - **When the preview and Excel disagree:** make a made-up workbook, have real Excel export it to
