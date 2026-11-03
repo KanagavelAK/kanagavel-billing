@@ -65,6 +65,10 @@ export type PurchaseRow = {
   balance: string;
 };
 
+/** The register as a PDF to print, with the same period and search as on the page. */
+export const registerPdfUrl = (register: "sales" | "purchases", period: Period, search: string) =>
+  `/api/reports/${register}/pdf?${new URLSearchParams({ ...period, search: search.trim() })}`;
+
 export type MonthTotal = { month: string; label: string; total: string };
 
 export type PartyRow = {

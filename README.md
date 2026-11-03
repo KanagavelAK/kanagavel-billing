@@ -64,9 +64,13 @@ For paper bills where only the GST matters:
 bills; credit left over is carried to the next month. It is a guide from the bills in the app;
 the accountant's GSTR-3B return is the final figure.
 
-**Reports**: sales and purchase registers for a year, a month or any dates (search, and
-**Download for Excel (.csv)** for the accountant), and customers / suppliers ranked by amount
-with what they owe and how many days they take to pay. Click a name for its full history.
+**Reports**: sales and purchase registers for a year, a month or any dates, with each party's GST
+number and a Total GST column (search, and **Download PDF** to print: A4 landscape, every name and
+GST number in full), and customers / suppliers ranked by amount with what they owe and how many
+days they take to pay. Click a name for its full history.
+
+A bill saved without a GST number shows "No GST no." in the registers. If the number is added to
+the company or supplier later, the registers show it on those bills; the bills stay as they are.
 
 ## Signature, PDF and the All Bills folder
 

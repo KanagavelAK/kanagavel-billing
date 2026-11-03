@@ -7,9 +7,8 @@ import { Alert, Card, FullPageSpinner } from "../../components/ui";
 import { errorMessage } from "../../lib/api";
 import { apiPaise, displayDate, rupees } from "../bills/calc";
 import { useGstEntries } from "../purchases/api";
-import { usePartyAnalysis, usePartyHistory, usePurchaseRegister, useSalesRegister, type Side } from "./api";
+import { registerPdfUrl, usePartyAnalysis, usePartyHistory, usePurchaseRegister, useSalesRegister, type Side } from "./api";
 import { MonthlyBars, SERIES } from "./charts";
-import { downloadCsv } from "./csv";
 import { PeriodPicker, usePeriod } from "./PeriodPicker";
 
 const TABS = [
@@ -20,7 +19,8 @@ const TABS = [
 ];
 
 const money = (text: string) => rupees(apiPaise(text));
-const plain = (text: string) => (apiPaise(text) / 100).toFixed(2); // for CSV: no grouping commas
+const gstOf = (r: { cgst: string; sgst: string; igst: string }) => apiPaise(r.cgst) + apiPaise(r.sgst) + apiPaise(r.igst);
+const gstLine = (gstin: string) => (gstin ? `GST No: ${gstin}` : "No GST no.");
 
 export function ReportsLayout() {
   const { search } = useLocation(); // keep the chosen period when switching tabs
@@ -68,15 +68,24 @@ function Toolbar({ children }: { children: ReactNode }) {
   return <div className="mb-4 flex flex-wrap items-end gap-3">{children}</div>;
 }
 
-function CsvButton({ onClick }: { onClick: () => void }) {
+function PdfButton({ href }: { href: string }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
+    <a
+      href={href}
+      download
       className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2.5 text-[15px] font-medium text-brand-700 ring-1 ring-slate-300 hover:bg-brand-50"
     >
-      <Download className="size-4" aria-hidden /> Download for Excel (.csv)
-    </button>
+      <Download className="size-4" aria-hidden /> Download PDF
+    </a>
+  );
+}
+
+function PartyCell({ name, gstin }: { name: string; gstin: string }) {
+  return (
+    <>
+      {name}
+      <span className="block whitespace-nowrap text-sm text-slate-500">{gstLine(gstin)}</span>
+    </>
   );
 }
 
@@ -136,32 +145,14 @@ export function SalesRegister() {
   const counted = shown.filter((r) => !r.cancelled);
   const sum = (key: "taxable" | "cgst" | "sgst" | "igst" | "total" | "balance") =>
     counted.reduce((s, r) => s + apiPaise(r[key]), 0);
-
-  const csv = () =>
-    downloadCsv(
-      `Sales register ${label}.csv`,
-      ["Bill no", "Date", "Company", "GSTIN", "Taxable", "CGST", "SGST", "IGST", "Total", "Balance", "Status"],
-      shown.map((r) => [
-        r.number_text,
-        displayDate(r.bill_date),
-        r.company_name,
-        r.company_gstin,
-        plain(r.taxable),
-        plain(r.cgst),
-        plain(r.sgst),
-        plain(r.igst),
-        plain(r.total),
-        plain(r.balance),
-        r.cancelled ? "Cancelled" : "",
-      ]),
-    );
+  const totalGst = sum("cgst") + sum("sgst") + sum("igst");
 
   return (
     <>
       <Toolbar>
         <PeriodPicker />
         <SearchBox value={search} onChange={setSearch} placeholder="Bill no., company or GSTIN" />
-        {shown.length > 0 && <CsvButton onClick={csv} />}
+        {shown.length > 0 && <PdfButton href={registerPdfUrl("sales", period, search)} />}
       </Toolbar>
       {rows.isPending ? (
         <FullPageSpinner />
@@ -175,7 +166,7 @@ export function SalesRegister() {
           summary={
             <>
               {counted.length} bill{counted.length === 1 ? "" : "s"} · total <strong>₹{rupees(sum("total"))}</strong> · GST{" "}
-              <strong>₹{rupees(sum("cgst") + sum("sgst") + sum("igst"))}</strong>
+              <strong>₹{rupees(totalGst)}</strong>
             </>
           }
         >
@@ -187,28 +178,30 @@ export function SalesRegister() {
               title={`${r.number_text} · ${r.company_name}`}
               amount={money(r.total)}
               lines={[
-                `${displayDate(r.bill_date)} · taxable ₹${money(r.taxable)} · GST ₹${rupees(apiPaise(r.cgst) + apiPaise(r.sgst) + apiPaise(r.igst))}`,
+                gstLine(r.company_gstin),
+                `${displayDate(r.bill_date)} · taxable ₹${money(r.taxable)} · GST ₹${rupees(gstOf(r))}`,
                 r.cancelled ? "Cancelled" : apiPaise(r.balance) ? `Balance ₹${money(r.balance)}` : "Paid",
               ]}
             />
           ))}
         </PhoneCards>
         <div className="hidden overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm sm:block">
-          <table className="w-full min-w-[860px] text-right text-[15px] tabular-nums">
+          <table className="w-full min-w-[960px] text-right text-[15px] tabular-nums">
             <thead className="bg-slate-50 text-sm text-slate-600">
               <tr>
-                <th className={`${th} text-left`}>Bill no.</th>
+                <th className={`${th} whitespace-nowrap text-left`}>Bill no.</th>
                 <th className={`${th} text-left`}>Date</th>
                 <th className={`${th} text-left`}>Company</th>
                 <th className={th}>Taxable</th>
                 <th className={th}>CGST</th>
                 <th className={th}>SGST</th>
                 <th className={th}>IGST</th>
+                <th className={th}>Total GST</th>
                 <th className={th}>Total</th>
                 <th className={th}>Balance</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-100 align-top">
               {shown.map((r) => (
                 <tr
                   key={r.id}
@@ -217,11 +210,14 @@ export function SalesRegister() {
                 >
                   <td className={`${td} text-left font-semibold`}>{r.number_text}</td>
                   <td className={`${td} text-left`}>{displayDate(r.bill_date)}</td>
-                  <td className={`${td} text-left`}>{r.company_name}</td>
+                  <td className={`${td} text-left`}>
+                    <PartyCell name={r.company_name} gstin={r.company_gstin} />
+                  </td>
                   <td className={td}>{money(r.taxable)}</td>
                   <td className={td}>{money(r.cgst)}</td>
                   <td className={td}>{money(r.sgst)}</td>
                   <td className={td}>{money(r.igst)}</td>
+                  <td className={`${td} font-medium`}>{rupees(gstOf(r))}</td>
                   <td className={`${td} font-medium`}>{money(r.total)}</td>
                   <td className={td}>{apiPaise(r.balance) ? money(r.balance) : "—"}</td>
                 </tr>
@@ -237,6 +233,7 @@ export function SalesRegister() {
                 <td className={td}>{rupees(sum("cgst"))}</td>
                 <td className={td}>{rupees(sum("sgst"))}</td>
                 <td className={td}>{rupees(sum("igst"))}</td>
+                <td className={td}>{rupees(totalGst)}</td>
                 <td className={td}>{rupees(sum("total"))}</td>
                 <td className={td}>{rupees(sum("balance"))}</td>
               </tr>
@@ -261,39 +258,17 @@ export function PurchaseRegister() {
     : all;
   const sum = (key: "taxable" | "cgst" | "sgst" | "igst" | "other_charges" | "total" | "balance") =>
     shown.reduce((s, r) => s + (key === "other_charges" ? Math.round(Number(r[key]) * 100) : apiPaise(r[key])), 0);
+  const totalGst = sum("cgst") + sum("sgst") + sum("igst");
   const signed = (paise: number) => `${paise < 0 ? "−" : ""}${rupees(Math.abs(paise))}`;
   const gstOnly = useGstEntries(period).data ?? [];
   const gstOnlySum = gstOnly.reduce((s, e) => s + apiPaise(e.amount), 0);
-
-  const csv = () =>
-    downloadCsv(
-      `Purchase register ${label}.csv`,
-      ["Date", "Supplier", "GSTIN", "Bill no", "Taxable", "CGST", "SGST", "IGST", "Other", "Total", "Balance", "GST only"],
-      [
-        ...shown.map((r) => [
-          displayDate(r.bill_date),
-          r.supplier_name,
-          r.supplier_gstin,
-          r.bill_number,
-          plain(r.taxable),
-          plain(r.cgst),
-          plain(r.sgst),
-          plain(r.igst),
-          r.other_charges,
-          plain(r.total),
-          plain(r.balance),
-          "",
-        ]),
-        ...gstOnly.map((e) => [displayDate(e.entry_date), e.note, "", "", "", "", "", "", "", "", "", plain(e.amount)]),
-      ],
-    );
 
   return (
     <>
       <Toolbar>
         <PeriodPicker />
         <SearchBox value={search} onChange={setSearch} placeholder="Bill no., supplier or GSTIN" />
-        {(shown.length > 0 || gstOnly.length > 0) && <CsvButton onClick={csv} />}
+        {(shown.length > 0 || gstOnly.length > 0) && <PdfButton href={registerPdfUrl("purchases", period, search)} />}
       </Toolbar>
       {gstOnly.length > 0 && (
         <p className="mb-3 text-sm text-slate-600">
@@ -317,7 +292,7 @@ export function PurchaseRegister() {
           summary={
             <>
               {shown.length} bill{shown.length === 1 ? "" : "s"} · total <strong>₹{rupees(sum("total"))}</strong> · GST{" "}
-              <strong>₹{rupees(sum("cgst") + sum("sgst") + sum("igst"))}</strong>
+              <strong>₹{rupees(totalGst)}</strong>
             </>
           }
         >
@@ -328,38 +303,43 @@ export function PurchaseRegister() {
               title={`${r.supplier_name} · ${r.bill_number}`}
               amount={money(r.total)}
               lines={[
-                `${displayDate(r.bill_date)} · taxable ₹${money(r.taxable)} · GST ₹${rupees(apiPaise(r.cgst) + apiPaise(r.sgst) + apiPaise(r.igst))}`,
+                gstLine(r.supplier_gstin),
+                `${displayDate(r.bill_date)} · taxable ₹${money(r.taxable)} · GST ₹${rupees(gstOf(r))}`,
                 apiPaise(r.balance) ? `To pay ₹${money(r.balance)}` : "Paid",
               ]}
             />
           ))}
         </PhoneCards>
         <div className="hidden overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm sm:block">
-          <table className="w-full min-w-[860px] text-right text-[15px] tabular-nums">
+          <table className="w-full min-w-[1040px] text-right text-[15px] tabular-nums">
             <thead className="bg-slate-50 text-sm text-slate-600">
               <tr>
                 <th className={`${th} text-left`}>Date</th>
                 <th className={`${th} text-left`}>Supplier</th>
-                <th className={`${th} text-left`}>Bill no.</th>
+                <th className={`${th} whitespace-nowrap text-left`}>Bill no.</th>
                 <th className={th}>Taxable</th>
                 <th className={th}>CGST</th>
                 <th className={th}>SGST</th>
                 <th className={th}>IGST</th>
+                <th className={th}>Total GST</th>
                 <th className={th}>Other</th>
                 <th className={th}>Total</th>
                 <th className={th}>To pay</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-100 align-top">
               {shown.map((r) => (
                 <tr key={r.id} onClick={() => navigate(`/purchases/${r.id}`)} className="cursor-pointer hover:bg-brand-50/60">
                   <td className={`${td} text-left`}>{displayDate(r.bill_date)}</td>
-                  <td className={`${td} text-left`}>{r.supplier_name}</td>
+                  <td className={`${td} text-left`}>
+                    <PartyCell name={r.supplier_name} gstin={r.supplier_gstin} />
+                  </td>
                   <td className={`${td} text-left font-semibold`}>{r.bill_number}</td>
                   <td className={td}>{money(r.taxable)}</td>
                   <td className={td}>{money(r.cgst)}</td>
                   <td className={td}>{money(r.sgst)}</td>
                   <td className={td}>{money(r.igst)}</td>
+                  <td className={`${td} font-medium`}>{rupees(gstOf(r))}</td>
                   <td className={td}>{Number(r.other_charges) ? signed(Math.round(Number(r.other_charges) * 100)) : "—"}</td>
                   <td className={`${td} font-medium`}>{money(r.total)}</td>
                   <td className={td}>{apiPaise(r.balance) ? money(r.balance) : "—"}</td>
@@ -375,6 +355,7 @@ export function PurchaseRegister() {
                 <td className={td}>{rupees(sum("cgst"))}</td>
                 <td className={td}>{rupees(sum("sgst"))}</td>
                 <td className={td}>{rupees(sum("igst"))}</td>
+                <td className={td}>{rupees(totalGst)}</td>
                 <td className={td}>{signed(sum("other_charges"))}</td>
                 <td className={td}>{rupees(sum("total"))}</td>
                 <td className={td}>{rupees(sum("balance"))}</td>
@@ -550,7 +531,7 @@ export function PartyHistoryPage({ side }: { side: Side }) {
                 <table className="w-full min-w-[560px] text-right text-[15px] tabular-nums">
                   <thead className="bg-slate-50 text-sm text-slate-600">
                     <tr>
-                      <th className={`${th} text-left`}>Bill no.</th>
+                      <th className={`${th} whitespace-nowrap text-left`}>Bill no.</th>
                       <th className={`${th} text-left`}>Date</th>
                       <th className={th}>Total</th>
                       <th className={th}>GST</th>

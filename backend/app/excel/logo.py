@@ -231,8 +231,6 @@ def add_signature(parts: dict[str, bytes], sheet_path: str, signature: bytes) ->
         target = re.search(r'Target="([^"]+)"', tag).group(1)
         drawing_part = posixpath.normpath(posixpath.join(folder, target)).lstrip("/")
         xml = parts[drawing_part].decode("utf-8")
-        if "</xdr:wsDr>" not in xml:
-            raise ValueError("unexpected drawing")
     else:
         drawing_name = _free_drawing_name(set(parts))
         drawing_part = f"xl/drawings/{drawing_name}"
@@ -244,8 +242,14 @@ def add_signature(parts: dict[str, bytes], sheet_path: str, signature: bytes) ->
         parts[rels_part] = _add_relationship(rels, f"../drawings/{drawing_name}").encode("utf-8")
         types = parts[_CONTENT_TYPES].decode("utf-8")
         parts[_CONTENT_TYPES] = _add_content_type(types, drawing_part).encode("utf-8")
-    anchor = _signature_anchor(signature)
-    parts[drawing_part] = xml.replace("</xdr:wsDr>", f"{anchor}</xdr:wsDr>").encode("utf-8")
+    end = re.search(r"</(?:\w+:)?wsDr>\s*$", xml)
+    if end is None:
+        raise ValueError("unexpected drawing")
+    # Not every program writes "xdr:" in its drawings, so the signature names its own prefixes.
+    anchor = _signature_anchor(signature).replace(
+        "<xdr:oneCellAnchor>", f'<xdr:oneCellAnchor xmlns:xdr="{_XDR}" xmlns:a="{_A}">', 1
+    )
+    parts[drawing_part] = (xml[: end.start()] + anchor + xml[end.start() :]).encode("utf-8")
     _add_image(parts, drawing_part, signature, _SIGNATURE_MEDIA, _SIGNATURE_REL_ID)
 
 

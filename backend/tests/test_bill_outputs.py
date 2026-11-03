@@ -6,6 +6,7 @@ import re
 import shutil
 import zipfile
 from pathlib import Path
+from xml.etree import ElementTree
 
 import pytest
 from fastapi.testclient import TestClient
@@ -138,6 +139,21 @@ def _with_second_sheet() -> bytes:
     buffer = io.BytesIO()
     wb.save(buffer)
     return buffer.getvalue()
+
+
+def test_pdf_of_a_bill_saved_by_another_program_gets_the_signature() -> None:
+    """Such a file keeps its logo in a drawing written without the usual "xdr:" prefix."""
+    copy = for_pdf(_with_second_sheet(), SIGNATURE)
+    with zipfile.ZipFile(io.BytesIO(copy)) as z:
+        drawing = next(n for n in z.namelist() if n.startswith("xl/drawings/drawing"))
+        xml = z.read(drawing).decode("utf-8")
+        assert z.read("xl/media/signature.png") == SIGNATURE
+    assert "<xdr:wsDr" not in xml
+    root = ElementTree.fromstring(xml)  # still well-formed
+    pictures = root.findall(
+        ".//{http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing}pic"
+    )
+    assert len(pictures) == 2
 
 
 def test_pdf_copy_keeps_only_the_bill_sheet() -> None:

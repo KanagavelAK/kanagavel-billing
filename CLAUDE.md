@@ -35,6 +35,9 @@ is the real one once installed. Bills, customers and amounts are confidential.
   committed. Old bills' Excel files stay as they were unless edited in the app, but the PDF of
   any bill, old or new, gets the signature.
 - `<year>/All Bills/` holds a copy of every bill of the year (the company folders stay too).
+- The registers on the Reports page download as PDF, not Excel: printed Excel files cut off names
+  and GST numbers. They show the GST number under each name and a Total GST column. A bill with no
+  saved GST number shows the company's current one, or "No GST no."; the bill itself never changes.
 - "GST only" purchase entries (date + amount) count as GST credit, never as money owed.
 - The app is reachable from this PC only. Phone access was left for later.
 - Backups go to a local folder only. No paid hosting.
@@ -63,6 +66,9 @@ build reuses that old `dist`: delete it so the screens rebuild.
   from a temporary copy (`repair.for_pdf`): hides the second sheet old bills have (LibreOffice
   prints every visible sheet), adds the signature and removes the H11 border, which LibreOffice
   draws through "DATE:" and Excel hides.
+- **Register PDFs:** `reports/pdf.py` uses ReportLab (not LibreOffice). Column widths are measured
+  from the text; amounts stay on one line and the name column wraps. `tests/test_report_pdf.py`
+  reads each PDF back and measures it: add to it when the layout changes.
 - **All Bills:** `service.write_bill_file` writes both copies; `sync_all_bills` tops up at startup.
   Importing a year folder that has All Bills reads only that folder, so bills aren't read twice.
 - **When the preview and Excel disagree:** make a made-up workbook, have real Excel export it to

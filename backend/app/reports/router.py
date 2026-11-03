@@ -1,15 +1,17 @@
 """GST by month, sales and purchase registers, and customer / supplier analysis."""
 
+import calendar
 from datetime import date
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.auth.deps import current_user
 from app.bills.models import CANCELLED, Bill
+from app.business.models import BusinessProfile
 from app.core import clock
 from app.core.config import Settings, get_settings
 from app.core.db import get_db
@@ -17,7 +19,8 @@ from app.parties.models import Company, Supplier
 from app.payments import service as sales_payments
 from app.purchases import service as purchase_payments
 from app.purchases.models import PurchaseBill, PurchaseGstEntry
-from app.reports import service
+from app.reports import pdf, service
+from app.reports.schemas import PurchaseRow, SalesRow
 from app.storage.paths import fy_start_year
 
 router = APIRouter(prefix="/api/reports", tags=["reports"], dependencies=[Depends(current_user)])
@@ -112,31 +115,19 @@ def gst(
 # --- Registers ---
 
 
-class SalesRow(BaseModel):
-    id: int
-    number_text: str
-    bill_date: date
-    company_id: int
-    company_name: str
-    company_gstin: str
-    taxable: Decimal
-    cgst: Decimal
-    sgst: Decimal
-    igst: Decimal
-    total: Decimal
-    balance: Decimal
-    cancelled: bool
-
-
 @router.get("/sales")
 def sales_register(start: date, end: date, db: Session = Depends(get_db)) -> list[SalesRow]:
-    """Every sales bill dated in the period (cancelled ones marked), oldest first."""
+    """Every sales bill dated in the period (cancelled ones marked), oldest first.
+
+    A bill without a GST number shows the company's, if one has been added since.
+    """
     _period(start, end)
     bills = db.scalars(
         select(Bill)
         .where(Bill.bill_date >= start, Bill.bill_date <= end)
         .order_by(Bill.bill_date, Bill.fy, Bill.number)
     )
+    gstins = dict(db.execute(select(Company.id, Company.gstin)).all())
     return [
         SalesRow(
             id=b.id,
@@ -144,7 +135,7 @@ def sales_register(start: date, end: date, db: Session = Depends(get_db)) -> lis
             bill_date=b.bill_date,
             company_id=b.company_id,
             company_name=b.company_name,
-            company_gstin=b.company_gstin,
+            company_gstin=b.company_gstin or gstins.get(b.company_id, ""),
             taxable=b.subtotal,
             cgst=b.cgst,
             sgst=b.sgst,
@@ -157,22 +148,6 @@ def sales_register(start: date, end: date, db: Session = Depends(get_db)) -> lis
     ]
 
 
-class PurchaseRow(BaseModel):
-    id: int
-    bill_number: str
-    bill_date: date
-    supplier_id: int
-    supplier_name: str
-    supplier_gstin: str
-    taxable: Decimal
-    cgst: Decimal
-    sgst: Decimal
-    igst: Decimal
-    other_charges: Decimal
-    total: Decimal
-    balance: Decimal
-
-
 @router.get("/purchases")
 def purchase_register(start: date, end: date, db: Session = Depends(get_db)) -> list[PurchaseRow]:
     """Every purchase bill dated in the period, oldest first."""
@@ -182,13 +157,103 @@ def purchase_register(start: date, end: date, db: Session = Depends(get_db)) -> 
         .where(PurchaseBill.bill_date >= start, PurchaseBill.bill_date <= end)
         .order_by(PurchaseBill.bill_date, PurchaseBill.id)
     )
-    return [
-        PurchaseRow(
-            **{f: getattr(b, f) for f in PurchaseRow.model_fields if hasattr(b, f)},
-            balance=max(purchase_payments.balance(b), ZERO),
-        )
-        for b in bills
+    gstins = dict(db.execute(select(Supplier.id, Supplier.gstin)).all())
+    rows = []
+    for b in bills:
+        fields = {f: getattr(b, f) for f in PurchaseRow.model_fields if hasattr(b, f)}
+        fields["supplier_gstin"] = b.supplier_gstin or gstins.get(b.supplier_id, "")
+        rows.append(PurchaseRow(**fields, balance=max(purchase_payments.balance(b), ZERO)))
+    return rows
+
+
+# --- The registers as PDFs ---
+
+
+def _period_name(start: date, end: date) -> str | None:
+    """The same names as the Reports page: "October 2026" or "2026-27". None for other dates."""
+    last_day = calendar.monthrange(end.year, end.month)[1]
+    if (start.year, start.month, start.day, end.day) == (end.year, end.month, 1, last_day):
+        return f"{calendar.month_name[start.month]} {start.year}"
+    if (start.month, start.day, end.month, end.day) == (4, 1, 3, 31) and end.year == start.year + 1:
+        return f"{start.year}-{end.year % 100:02d}"
+    return None
+
+
+def _heading(
+    db: Session, settings: Settings, title: str, start: date, end: date, search: str
+) -> pdf.Heading:
+    business = db.get(BusinessProfile, 1)
+    dates = f"{start:%d/%m/%Y} to {end:%d/%m/%Y}"
+    name = _period_name(start, end)
+    return pdf.Heading(
+        business_name=business.name if business else "",
+        business_gstin=business.gstin if business else "",
+        title=title,
+        period=f"{name} ({dates})" if name else dates,
+        printed_on=_today(settings),
+        search=search.strip(),
+    )
+
+
+def _pdf_response(content: bytes, title: str, start: date, end: date) -> Response:
+    period = _period_name(start, end) or f"{start:%d-%m-%Y} to {end:%d-%m-%Y}"
+    name = f"{title} {period}.pdf"
+    return Response(
+        content,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{name}"'},
+    )
+
+
+def _matches(search: str, *values: str) -> bool:
+    """The same search as the box on the Reports page."""
+    term = search.strip().lower()
+    return not term or any(term in value.lower() for value in values)
+
+
+@router.get("/sales/pdf")
+def sales_register_pdf(
+    start: date,
+    end: date,
+    search: str = Query(default="", max_length=200),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    """The sales register as on the page, with the page's search applied, ready to print."""
+    title = "Sales register"
+    rows = [
+        r
+        for r in sales_register(start, end, db)
+        if _matches(search, r.number_text, r.company_name, r.company_gstin)
     ]
+    content = pdf.sales_register(rows, _heading(db, settings, title, start, end, search))
+    return _pdf_response(content, title, start, end)
+
+
+@router.get("/purchases/pdf")
+def purchase_register_pdf(
+    start: date,
+    end: date,
+    search: str = Query(default="", max_length=200),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    """The purchase register as on the page, and the period's GST-only entries below it."""
+    title = "Purchase register"
+    rows = [
+        r
+        for r in purchase_register(start, end, db)
+        if _matches(search, r.bill_number, r.supplier_name, r.supplier_gstin)
+    ]
+    gst_only = db.scalars(
+        select(PurchaseGstEntry)
+        .where(PurchaseGstEntry.entry_date >= start, PurchaseGstEntry.entry_date <= end)
+        .order_by(PurchaseGstEntry.entry_date, PurchaseGstEntry.id)
+    ).all()
+    content = pdf.purchase_register(
+        rows, gst_only, _heading(db, settings, title, start, end, search)
+    )
+    return _pdf_response(content, title, start, end)
 
 
 # --- Customers and suppliers ---
