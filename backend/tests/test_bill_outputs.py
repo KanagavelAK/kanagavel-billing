@@ -2,12 +2,11 @@
 
 import io
 import os
-import re
-import shutil
 import zipfile
 from pathlib import Path
 from xml.etree import ElementTree
 
+import pymupdf
 import pytest
 from fastapi.testclient import TestClient
 from openpyxl import load_workbook
@@ -164,10 +163,24 @@ def test_pdf_copy_keeps_only_the_bill_sheet() -> None:
     assert load_workbook(io.BytesIO(old_bill))["Sheet2"].sheet_state == "visible"
 
 
-@pytest.mark.skipif(shutil.which("soffice") is None, reason="LibreOffice is in the Docker image")
+NEEDS_PDF_MAKER = pytest.mark.skipif(
+    not pdf.available(), reason="needs LibreOffice (setup.bat on Windows, or the Docker image)"
+)
+
+
+def _pages_and_pictures(made: bytes) -> tuple[int, int, tuple[float, float]]:
+    doc = pymupdf.open(stream=made, filetype="pdf")
+    size = (round(doc[0].rect.width), round(doc[0].rect.height))
+    return len(doc), len(doc[0].get_images(full=True)), size
+
+
+@NEEDS_PDF_MAKER
 def test_old_bill_with_a_second_sheet_makes_one_page(tmp_path: Path) -> None:
     made = pdf.excel_to_pdf(_as_file(tmp_path, _with_second_sheet()), SIGNATURE)
-    assert len(re.findall(rb"/Type\s*/Page\b", made)) == 1
+    pages, pictures, size = _pages_and_pictures(made)
+    assert pages == 1
+    assert pictures >= 2  # the logo and the signature
+    assert size == (595, 842)  # A4
 
 
 def test_not_a_bill_is_used_as_it_is() -> None:
@@ -312,19 +325,28 @@ def test_cancelled_bill_gets_no_pdf(tn: int, logged_in: TestClient) -> None:
 def test_pdf_problem_is_explained(
     tn: int, logged_in: TestClient, settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(shutil, "which", lambda name: None)
+    monkeypatch.setattr(pdf, "available", lambda: False)
     bill = _bill(logged_in, tn)
     response = logged_in.post(f"/api/bills/{bill['id']}/pdf")
     assert response.status_code == 502
-    assert "update.bat" in response.json()["detail"]
+    assert response.json()["detail"] == pdf._missing_message()
     assert not (settings.data_dir / PDF).exists()
 
 
-@pytest.mark.skipif(shutil.which("soffice") is None, reason="LibreOffice is in the Docker image")
-def test_real_conversion(tmp_path: Path) -> None:
+@NEEDS_PDF_MAKER
+@pytest.mark.parametrize("signed", [False, True])
+def test_real_conversion(tmp_path: Path, signed: bool) -> None:
+    """An old bill gets the signature in its PDF; a new one keeps just its own."""
     excel = tmp_path / "bill.xlsx"
-    excel.write_bytes(render_invoice(make_invoice(TN_COMPANY, ONE_SERVICE)))
-    assert pdf.excel_to_pdf(excel, SIGNATURE).startswith(b"%PDF")
+    bill = make_invoice(TN_COMPANY, ONE_SERVICE)
+    excel.write_bytes(render_invoice(bill, signature=SIGNATURE if signed else None))
+    before = excel.read_bytes()
+    made = pdf.excel_to_pdf(excel, SIGNATURE)
+    assert made.startswith(b"%PDF")
+    pages, pictures, size = _pages_and_pictures(made)
+    assert (pages, size) == (1, (595, 842))
+    assert pictures >= 2
+    assert excel.read_bytes() == before  # the saved bill itself is never changed
 
 
 # --- Email ----------------------------------------------------------------------------------

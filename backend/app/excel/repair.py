@@ -292,9 +292,12 @@ def repair_saved_bills(data_dir: Path) -> int:
     count = 0
     for path in sorted(data_dir.glob("*/Bills/*/*.xlsx")):
         try:
+            read_at = path.stat().st_mtime_ns
             fixed = repair_bill(path.read_bytes())
             if fixed is None:
                 continue
+            if path.stat().st_mtime_ns != read_at:
+                continue  # saved again meanwhile (the app is already open): keep that version
             temp = path.with_name(path.name + ".saving")
             temp.write_bytes(fixed)
             temp.replace(path)

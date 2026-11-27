@@ -2,7 +2,6 @@
 
 . "$PSScriptRoot\common.ps1"
 
-Ensure-Docker
 Write-Step 'Stopping the app...'
-docker compose stop
+Stop-AppServer
 Write-Host 'Stopped.'

@@ -2,7 +2,7 @@
 
 A single-user GST billing app for one business, built on the owner's son's laptop and installed
 on the owner's Windows PC. React + TypeScript + Vite + Tailwind v4, FastAPI + SQLAlchemy +
-Alembic, PostgreSQL, openpyxl, Docker Compose. See `README.md` for use and `docs/PLAN.md` for
+Alembic, PostgreSQL, openpyxl, ReportLab. See `README.md` for use and `docs/PLAN.md` for
 the plan. Installing on a new PC: follow `INSTALL.txt` (the person asking may say "step 11").
 
 ## This PC may hold real business data
@@ -40,13 +40,19 @@ is the real one once installed. Bills, customers and amounts are confidential.
   saved GST number shows the company's current one, or "No GST no."; the bill itself never changes.
 - "GST only" purchase entries (date + amount) count as GST credit, never as money owed.
 - The app is reachable from this PC only. Phone access was left for later.
+- On the owner's PC the app runs straight on Windows, not in Docker: Docker took 15-30 minutes to
+  start on its slow hard disk and 8 GB of memory. Check a PC's disk and memory before suggesting
+  anything heavy. The Dockerfile and docker-compose files are kept for the laptop only.
 - Backups go to a local folder only. No paid hosting.
 - The user is not a programmer: explain in plain words, and keep the UI simple for an older user.
 
 ## Commands
 
-Backend tests need the dev database: `docker compose -f docker-compose.dev.yml up -d`, then
-`uv run pytest` and `uv run ruff check .` in `backend/`. Frontend: `npx tsc -b` and
+Backend tests need a throwaway database. On the laptop: `docker compose -f docker-compose.dev.yml
+up -d`. On the owner's PC (no Docker): set `TEST_DATABASE_URL` to
+`postgresql+psycopg://postgres:<PG_ADMIN_PASSWORD from .env>@127.0.0.1:5432/kanagavel_test`
+(never the `kanagavel` database). Then `uv run --python 3.13 pytest` and `uv run ruff check .`
+in `backend/`. Frontend: `npx tsc -b` and
 `npm run build` in `frontend/` (there is no lint script). `uv` and Node may not be installed on
 the owner's PC; install them only when code needs changing.
 
@@ -61,7 +67,13 @@ build reuses that old `dist`: delete it so the screens rebuild.
   picture (`assets/logo.png`), because Gmail and phones don't draw shapes. `repair.py` fixes older
   saved or imported bills at startup and on import. `preview.py` + `ExcelPreview.tsx` draw the file
   in the browser.
-- **PDF:** `excel/pdf.py` runs LibreOffice (in the Docker image, with Carlito in place of Calibri),
+- **On Windows:** `setup.bat` installs PostgreSQL 17 (service `postgresql-17`, this PC only),
+  uv, Node.js and LibreOffice, then makes the database. `start.bat` runs the app hidden
+  (`backend\.venv`, logs in `logs\`); a Startup-folder shortcut starts it with Windows. Starting
+  it from a pipe in a script waits forever (the app keeps the pipe open): use a window or a file.
+  Paths over 260 characters fail on Windows: keep the data folder short (`D:\KanagavelData`).
+- **PDF:** `excel/pdf.py` runs LibreOffice (Windows, or the Docker image with Carlito for Calibri).
+  Not Excel: on a US-region PC Excel makes Letter-size PDFs whatever the bill says. LibreOffice
   saved under `<year>/PDF Bills/`. A PDF older than its Excel file counts as missing. It is made
   from a temporary copy (`repair.for_pdf`): hides the second sheet old bills have (LibreOffice
   prints every visible sheet), adds the signature and removes the H11 border, which LibreOffice
@@ -83,9 +95,7 @@ build reuses that old `dist`: delete it so the screens rebuild.
   or script files for anything with escapes. Edge headless must be launched from PowerShell.
 - `.bat` and `.ps1` need CRLF. `sed -i` can strip it; `git checkout-index -f -- <file>` restores it.
 - Use `127.0.0.1`, not `localhost`, for the dev database (5 seconds per connection otherwise).
-- After sleep or a network change, Docker can lose the port (healthy inside, connection reset
-  outside). `docker compose restart app` fixes it, and `start.bat` does this itself.
-- A Docker crash loop on undeletable `.sock` files: rename `%LOCALAPPDATA%\Docker\run` and
-  `%LOCALAPPDATA%\docker-secrets-engine` aside, or restart Windows.
-- If Docker builds fail with "Network unreachable" or ECONNREFUSED: try another network, or change
-  Docker's DNS setting. College and office networks often block Docker.
+- winget's own downloads can fail (403, or Delivery Optimization stalls). Then download the
+  installer from the URL `winget show` gives, check its SHA256 and signature, and run it.
+- Docker (laptop only): after sleep it can lose the port (`docker compose restart app`); a crash
+  loop on `.sock` files needs `%LOCALAPPDATA%\Docker\run` renamed aside or a restart.

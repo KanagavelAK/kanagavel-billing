@@ -1,4 +1,5 @@
 import asyncio
+import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -33,12 +34,18 @@ from app.reports.router import router as reports_router
 from app.setup.router import router as setup_router
 
 
+def _tidy_saved_bills(data_dir: Path) -> None:
+    # Bills saved before the template fix still have a line through the address.
+    repair_saved_bills(data_dir)
+    sync_all_bills(data_dir)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    # Bills saved before the template fix still have a line through the address.
     settings = app.dependency_overrides.get(get_settings, get_settings)()  # tests use a temp dir
-    repair_saved_bills(settings.data_dir)
-    sync_all_bills(settings.data_dir)
+    # This reads every saved bill: minutes on a slow disk just after Windows starts. It runs
+    # alongside, so the app opens at once.
+    threading.Thread(target=_tidy_saved_bills, args=(settings.data_dir,), daemon=True).start()
     daily = asyncio.create_task(daily_backups(settings)) if settings.auto_backup else None
     yield
     if daily:

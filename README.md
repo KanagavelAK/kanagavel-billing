@@ -1,21 +1,22 @@
 # Kanagavel Billing
 
-Billing and records app for Kanagavel Enterprises. Runs on the office Windows PC in Docker and
-opens in the browser at http://localhost:8765. See [docs/PLAN.md](docs/PLAN.md) for the plan.
+Billing and records app for Kanagavel Enterprises. Runs straight on the office Windows PC (no
+Docker) and opens in the browser at http://localhost:8765. See [docs/PLAN.md](docs/PLAN.md) for the plan.
 
 ## Install on a PC (one time)
 
 Full guide for a new PC, including importing old bills: [INSTALL.txt](INSTALL.txt).
 
-1. Install **Docker Desktop** and, in its Settings → General, turn on
-   **"Start Docker Desktop when you sign in"**.
-2. Copy this folder to the PC (for example `D:\KanagavelBilling`).
-3. Double-click **`start.bat`**. On the first run it:
-   - creates the settings file `.env` (with a random database password),
-   - creates the data and backup folders,
-   - builds and starts the app (takes a few minutes the first time),
-   - puts a **Kanagavel Enterpreses** shortcut on the desktop and opens the app.
-4. In the browser, complete the first-time setup: username, password, recovery email and
+1. Copy this folder to the PC (for example `D:\KanagavelApp`). Keep it, and the data folder,
+   on a short path: Windows can't open files whose full path is over 260 characters.
+2. Double-click **`setup.bat`**. It:
+   - creates the settings file `.env` (with random database passwords) and lets you check the
+     two folders,
+   - installs PostgreSQL (the database, only reachable from this PC), uv (Python), Node.js and
+     LibreOffice (bill PDFs). Windows asks "allow changes?" for some: click Yes,
+   - builds and starts the app, puts a **Kanagavel Enterpreses** shortcut on the desktop, makes
+     the app start with Windows, and opens it.
+3. In the browser, complete the first-time setup: username, password, recovery email and
    business details.
 
 The data folder and backup folder are set in `.env`
@@ -24,13 +25,14 @@ If a drive doesn't exist, `start.bat` opens `.env` in Notepad so you can change 
 
 ## Daily use
 
-Double-click the **Kanagavel Enterpreses** desktop shortcut. It starts Docker and the app if
-needed and opens the browser.
+Double-click the **Kanagavel Enterpreses** desktop shortcut. The app already runs in the
+background from when Windows started, so it opens at once; if not, the shortcut starts it.
 
 | File | What it does |
 |---|---|
 | `start.bat` | Start the app and open it |
 | `stop.bat` | Stop the app (all data is kept) |
+| `setup.bat` | First time on a PC: installs what the app needs |
 | `update.bat` | Back up the database, then rebuild and restart (after a new version or a `.env` change) |
 | `reset-password.bat` | Choose a new login password on this PC (if forgotten and email isn't set up) |
 

@@ -4,11 +4,13 @@
 . "$PSScriptRoot\common.ps1"
 
 if (-not (Test-Path (Join-Path $ProjectRoot '.env'))) {
-    Stop-WithError 'No .env found. Run start.bat first.'
+    Stop-WithError 'No .env found. Double-click setup.bat first.'
 }
 
-Ensure-Docker
-docker compose up -d
-Wait-ForApp
+Ensure-Database
+Ensure-Python
+Set-AppEnvironment
 Write-Step 'Reset password'
-docker compose exec app python -m app.cli reset-password
+Push-Location $Backend
+& $Python -m app.cli reset-password
+Pop-Location
