@@ -34,6 +34,10 @@ is the real one once installed. Bills, customers and amounts are confidential.
 - New bills print the owner's signature from `<data folder>/signature.png`, which is never
   committed. Old bills' Excel files stay as they were unless edited in the app, but the PDF of
   any bill, old or new, gets the signature.
+- Bills older than 6 months are only looked at. Items of several lines (Shift+Enter) are for
+  bills dated in the last 6 months and newer; older ones keep one line of up to 80 characters.
+  The spacing fixes go into saved Excel files of the last 6 months only (at startup and on
+  import); every bill's PDF gets them, from its temporary copy.
 - `<year>/All Bills/` holds a copy of every bill of the year (the company folders stay too).
 - The registers on the Reports page download as PDF, not Excel: printed Excel files cut off names
   and GST numbers. They show the GST number under each name and a Total GST column. A bill with no
@@ -63,6 +67,15 @@ build reuses that old `dist`: delete it so the screens rebuild.
 
 ## How things work
 
+- **Bill layout:** an address line too long for its box carries on in the next row, measured
+  with Calibri's widths (`excel/fit.py`); both boxes break lines alike. An address that already
+  names the state may use the state's row, as the old hand-made bills did; text only gets
+  smaller when rows run out. Spacing fixes for every bill, old and new (`repair._tidy_layout`):
+  S.No, HSN, Qty and unit centred, numbers a step off the line (shrinking rather than "####"),
+  headings merged over both rows, signature centred over "Authorised Signatory" (anchored at
+  both corners: LibreOffice draws one-corner pictures smaller). `tests/bill_pdf_checks.py`
+  reads a bill's PDF back for text over or against lines, cut-off text and the signature's
+  place: run it on made-up bills after any layout change.
 - **Excel:** `backend/app/excel/`. `renderer.py` fills `assets/master_template.xlsx`. The logo is a
   picture (`assets/logo.png`), because Gmail and phones don't draw shapes. `repair.py` fixes older
   saved or imported bills at startup and on import. `preview.py` + `ExcelPreview.tsx` draw the file

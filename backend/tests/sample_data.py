@@ -22,6 +22,18 @@ TN_COMPANY = Party(
     gstin="33PQRST6789K1Z2",
 )
 
+# The third line is too long for the receiver's box: it has to carry on in the next row.
+LONG_ADDRESS_COMPANY = Party(
+    name="SAMPLE CONTAINERS PRIVATE LIMITED",
+    address_lines=(
+        "F-9,DEMO INDUSTRIAL PARK, NORTHFIELD VILLAGE,",
+        "LAKEVIEW POST,",
+        "STATE: SAMPLEPURAM DIST (TN), STATE CODE:TAMILNADU:600123",
+    ),
+    state="Tamil Nadu",
+    gstin="33AAACX1234P1Z6",
+)
+
 KA_COMPANY = Party(
     name="M/S.EXAMPLE PACKAGING LLP",
     address_lines=("Plot no:X 12,", "Peenya industrial area,", "Bengaluru-560058"),

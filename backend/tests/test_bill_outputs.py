@@ -3,6 +3,8 @@
 import io
 import os
 import zipfile
+from dataclasses import replace
+from decimal import Decimal
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -10,16 +12,26 @@ import pymupdf
 import pytest
 from fastapi.testclient import TestClient
 from openpyxl import load_workbook
+from openpyxl.styles import Alignment
 
 from app.bills import sending, service
 from app.bills.models import Bill
 from app.core.config import Settings
 from app.excel import layout, pdf
+from app.excel.document import LineItem
 from app.excel.preview import sheet_preview
 from app.excel.renderer import render_invoice
 from app.excel.repair import for_pdf, repair_bill
+from tests import bill_pdf_checks
 from tests.conftest import FakeMailer
-from tests.sample_data import ONE_SERVICE, TN_COMPANY, make_invoice
+from tests.sample_data import (
+    KA_COMPANY,
+    LONG_ADDRESS_COMPANY,
+    ONE_SERVICE,
+    TN_COMPANY,
+    TWELVE_ITEMS,
+    make_invoice,
+)
 from tests.test_bills import KA, TN, _bill, _company
 from tests.test_sending import gmail  # noqa: F401
 
@@ -347,6 +359,147 @@ def test_real_conversion(tmp_path: Path, signed: bool) -> None:
     assert (pages, size) == (1, (595, 842))
     assert pictures >= 2
     assert excel.read_bytes() == before  # the saved bill itself is never changed
+
+
+_VERY_LONG = replace(
+    LONG_ADDRESS_COMPANY,
+    address_lines=(
+        "PLOT NO 123/4B, THIRD MAIN ROAD, SECOND CROSS STREET, SAMPLE NAGAR EXTENSION,",
+        "NEAR OLD WATER TANK, DEMO INDUSTRIAL ESTATE PHASE TWO, NORTHFIELD VILLAGE,",
+        "STATE: SAMPLEPURAM DIST (TN), STATE CODE:TAMILNADU:600123",
+    ),
+)
+_BIG_NUMBERS = [
+    LineItem(
+        description="Printing machine complete overhaul with spare parts",
+        hsn_sac="8443",
+        qty=Decimal("1"),
+        unit="Nos",
+        rate=Decimal("125000"),
+        amount=Decimal("125000"),
+    ),
+    LineItem(
+        description="Rollers",
+        qty=Decimal("120"),
+        unit="Nos",
+        rate=Decimal("850.50"),
+        amount=Decimal("102060"),
+    ),
+]  # the biggest in the real bills: 6-character rates and amounts, 9-character totals
+
+
+_SEVERAL_LINES = [
+    LineItem(
+        description="Printing machine micro set side lay unit\nwith roller assembly",
+        hsn_sac="8443",
+        qty=Decimal("1"),
+        unit="set",
+        rate=Decimal("25000"),
+        amount=Decimal("25000"),
+    ),
+    LineItem(
+        description="Printing machine complete overhaul with new side lay unit, roller assembly, "
+        "gripper bar and suction head",
+        hsn_sac="9987",
+        amount=Decimal("18500"),
+    ),
+    LineItem(
+        description="Sucker cylinder head",
+        qty=Decimal("2"),
+        unit="Nos",
+        rate=Decimal("2500"),
+        amount=Decimal("5000"),
+    ),
+]
+
+
+def _made_up_signature() -> bytes:
+    """A pen stroke, the shape of the owner's signature picture (wide and low)."""
+    page = pymupdf.open().new_page(width=371, height=156)
+    page.draw_bezier((20, 120), (120, 10), (250, 150), (350, 40), color=(0, 0, 0.6), width=5)
+    return page.get_pixmap().tobytes("png")
+
+
+SIGNATURE_SHAPED = _made_up_signature()
+
+
+@NEEDS_PDF_MAKER
+@pytest.mark.parametrize(
+    ("party", "items"),
+    [
+        (TN_COMPANY, TWELVE_ITEMS),
+        (KA_COMPANY, ONE_SERVICE),
+        (LONG_ADDRESS_COMPANY, ONE_SERVICE),
+        (_VERY_LONG, TWELVE_ITEMS),
+        (TN_COMPANY, _BIG_NUMBERS),
+        (LONG_ADDRESS_COMPANY, _SEVERAL_LINES),
+    ],
+    ids=[
+        "twelve-items",
+        "other-state",
+        "long-address",
+        "very-long-address",
+        "big-numbers",
+        "items-of-several-lines",
+    ],
+)
+def test_pdf_reads_cleanly(tmp_path: Path, party, items) -> None:
+    """Nothing runs over, touches or hides behind a line; the signature sits over its label."""
+    excel = tmp_path / "bill.xlsx"
+    excel.write_bytes(render_invoice(make_invoice(party, items), signature=SIGNATURE_SHAPED))
+    made = pdf.excel_to_pdf(excel, SIGNATURE_SHAPED)
+    # A rate as long as the narrow Rate column (6 characters) is shrunk to fill it, up to its
+    # lines. Only 2 of the real bills' items have one.
+    rates = [str(int(i.rate)) if i.rate % 1 == 0 else f"{i.rate:.2f}" for i in items if i.rate]
+    long_rates = {r for r in rates if len(r) >= 6}
+    found = bill_pdf_checks.problems(made)
+    assert [p for p in found if not (p[0] == "touches a line" and p[1] in long_rates)] == []
+    for left, right in bill_pdf_checks.item_number_gaps(made):  # S.No in the middle
+        assert left > 3 and right > 3 and abs(left - right) < 4
+
+
+@NEEDS_PDF_MAKER
+def test_pdf_of_an_old_bill_reads_cleanly(tmp_path: Path) -> None:
+    """A bill as saved before these fixes: its PDF gets them all the same."""
+    excel = tmp_path / "bill.xlsx"
+    excel.write_bytes(_as_typed_by_hand(render_invoice(make_invoice(TN_COMPANY, TWELVE_ITEMS))))
+    made = pdf.excel_to_pdf(excel, SIGNATURE_SHAPED)
+    assert bill_pdf_checks.problems(made) == []
+    assert len(bill_pdf_checks.item_number_gaps(made)) == 12
+
+
+def _as_typed_by_hand(content: bytes) -> bytes:
+    """Undo the spacing fixes, as on bills saved before them (numbers right up to the line)."""
+    wb = load_workbook(io.BytesIO(content))
+    ws = wb[layout.SHEET]
+    for ref in (*layout.CENTRED_CELLS, *layout.CENTRED_NUMBER_CELLS, *layout.SPACED_NUMBER_CELLS):
+        ws[ref].alignment = Alignment()
+    for ref in layout.HEADING_MERGES:
+        ws.unmerge_cells(ref)
+    ws[layout.SIGNATORY_CELL] = "  Authorised Signatory"
+    for row in (37, 38):  # old bills show the tax rate under Rate, beside the tax amount
+        ws[f"O{row}"] = 0.09
+        ws[f"O{row}"].number_format = "0%"
+    out = io.BytesIO()
+    wb.save(out)
+    return out.getvalue()
+
+
+@NEEDS_PDF_MAKER
+def test_long_address_stays_in_the_receiver_box_in_the_pdf(tmp_path: Path) -> None:
+    """No address word reaches into the consignee's box, where it used to be cut off."""
+    excel = tmp_path / "bill.xlsx"
+    excel.write_bytes(render_invoice(make_invoice(LONG_ADDRESS_COMPANY, ONE_SERVICE)))
+    page = pymupdf.open(stream=pdf.excel_to_pdf(excel), filetype="pdf")[0]
+    words = page.get_text("words")
+    consignee = next(w for w in words if w[4] == "Consignee")
+    # "Details of Consignee (Shipped to)" starts at the box's left edge.
+    box_edge = max(w[0] for w in words if w[4] == "Details" and w[0] < consignee[0])
+    top = consignee[3]
+    bottom = next(w for w in words if w[4] == "S.No")[1]
+    receiver = [w for w in words if top < w[1] < bottom and w[0] < box_edge]
+    assert "CODE:TAMILNADU:600123" in [w[4] for w in receiver]  # carried on, not cut off
+    assert max(w[2] for w in receiver) < box_edge
 
 
 # --- Email ----------------------------------------------------------------------------------

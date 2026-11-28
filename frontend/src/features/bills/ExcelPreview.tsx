@@ -258,7 +258,11 @@ function Sheet({ data, excel }: { data: SheetPreview; excel: boolean }) {
               alignItems: s.v === "top" ? "flex-start" : s.v === "middle" ? "center" : "flex-end",
               justifyContent: s.h === "center" ? "center" : s.h === "right" ? "flex-end" : "flex-start",
               textAlign: s.h === "center" ? "center" : s.h === "right" ? "right" : s.h === "justify" ? "justify" : "left",
-              padding: `0 2px 1px ${2 + (s.indent ?? 0) * 9}px`,
+              // Excel indents from the side the text is aligned to.
+              padding:
+                s.h === "right"
+                  ? `0 ${2 + (s.indent ?? 0) * 9}px 1px 2px`
+                  : `0 2px 1px ${2 + (s.indent ?? 0) * 9}px`,
               whiteSpace: s.wrap ? "pre-wrap" : "pre",
               fontFamily: `"${s.font}", ${FONT_STACK}`,
               fontSize: `${s.size}pt`,

@@ -7,7 +7,9 @@ import { useEffect, type KeyboardEvent } from "react";
 export function enterMovesToNext(e: KeyboardEvent<HTMLFormElement>) {
   if (e.key !== "Enter" || e.defaultPrevented) return; // a suggestion list uses Enter to pick
   const here = e.target as HTMLElement;
-  if (here.tagName === "BUTTON" || here.tagName === "TEXTAREA" || here.tagName === "A") return;
+  if (here.tagName === "BUTTON" || here.tagName === "A") return;
+  // A text area makes a new line with Enter; one marked data-enter-moves only with Shift+Enter.
+  if (here.tagName === "TEXTAREA" && (here.dataset.enterMoves === undefined || e.shiftKey)) return;
   e.preventDefault();
   const stops = [
     ...e.currentTarget.querySelectorAll<HTMLElement>(

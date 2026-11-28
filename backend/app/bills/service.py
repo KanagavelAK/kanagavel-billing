@@ -1,8 +1,10 @@
 """Saving sales bills: totals, bill numbers and the Excel file in the year/company folder."""
 
+import calendar
 import logging
 import os
 import shutil
+from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path, PurePosixPath
 
@@ -14,7 +16,7 @@ from app.billing.amount_words import amount_in_words
 from app.billing.gst import GstBreakdown, compute_gst
 from app.billing.states import state_name
 from app.bills.models import Bill, BillItem, BillNumberSeries
-from app.bills.schemas import BillIn, BillItemIn
+from app.bills.schemas import LINES_MONTHS, BillIn, BillItemIn
 from app.business.models import BusinessProfile
 from app.excel import document as doc
 from app.excel.renderer import render_invoice
@@ -96,6 +98,13 @@ def apply_bill(
     bill.igst = zero if bill.intra_state else taxes[0]
     bill.total = gst.total
     bill.amount_in_words = amount_in_words(gst.total)
+
+
+def lines_allowed_from(today: date) -> date:
+    """Bills dated on or after this day (6 months back) may have items of several lines."""
+    year, month = divmod(today.year * 12 + today.month - 1 - LINES_MONTHS, 12)
+    month += 1
+    return date(year, month, min(today.day, calendar.monthrange(year, month)[1]))
 
 
 def allocate_number(db: Session, fy: int) -> int:

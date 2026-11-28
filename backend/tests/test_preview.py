@@ -49,7 +49,7 @@ def test_generated_bill(tmp_path: Path) -> None:
     assert (rate["text"], rate["kind"], rate["style"]["h"], rate["style"]["shrink"]) == (
         "150",
         "n",
-        "right",
+        "center",  # rates are centred (repair._tidy_layout)
         True,
     )
     assert cells[(34, 15)]["borders"]["left"] == ["medium", "#000000"]

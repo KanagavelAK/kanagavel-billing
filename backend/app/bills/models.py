@@ -68,7 +68,7 @@ class BillItem(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     bill_id: Mapped[int] = mapped_column(ForeignKey("bills.id", ondelete="CASCADE"), index=True)
     line_no: Mapped[int]
-    description: Mapped[str] = mapped_column(String(100))
+    description: Mapped[str] = mapped_column(String(1000))  # lines apart by "\n"
     hsn_sac: Mapped[str] = mapped_column(String(20))
     qty: Mapped[Decimal | None] = mapped_column(Numeric(12, 3))
     unit: Mapped[str] = mapped_column(String(20))

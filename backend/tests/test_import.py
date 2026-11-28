@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.bills import service
 from app.bills.models import Bill
 from app.core.config import Settings
+from app.excel.repair import repair_bill
 from app.importer.parser import parse_workbook
 from app.importer.resync import resync_bills
 from app.parties.models import Company
@@ -165,9 +166,10 @@ def test_preview_then_import(logged_in: TestClient, settings: Settings) -> None:
     assert (bill["igst"], bill["cgst"], bill["total"]) == ("1710.00", "0.00", "11210.00")
     assert bill["payments"][0]["notes"] == "Old bill, marked paid when imported"
 
-    # The original file is kept as it was typed, under the app's own name and folder.
+    # The original file is kept as it was typed (minus the stray address line), under the app's
+    # own name and folder. It is older than 6 months, so it keeps its layout too.
     saved = settings.data_dir / "2025/Bills/Example LLP/016-Example LLP-016.xlsx"
-    assert saved.read_bytes() == files[2][1]
+    assert saved.read_bytes() == (repair_bill(files[2][1], tidy=False) or files[2][1])
 
     # New bills continue after the imported numbers.
     numbering = logged_in.get("/api/bills/numbering", params={"fy": 2025}).json()
@@ -230,7 +232,9 @@ def test_earlier_imports_put_back_in_line(
         "No 5, Test Street,",
     )
     assert company.name == "Sample Traders Pvt Ltd.,"
-    assert (settings.data_dir / bill.file_path).read_bytes() == data
+    assert (settings.data_dir / bill.file_path).read_bytes() == (
+        repair_bill(data, tidy=False) or data
+    )
     assert not (settings.data_dir / old_path).exists()
     assert resync_bills(db, settings.data_dir) == 0
 

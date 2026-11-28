@@ -350,8 +350,16 @@ async def commit(
     for fy in {bill.fy for bill in imported}:
         _move_numbering_past(db, fy)
 
-    # Keep the original Excel files as they were typed, minus the stray address line.
-    contents = {p.row.file_name: repair_bill(p.content) or p.content for p in planned}
+    # Keep the original Excel files as they were typed, minus the stray address line. Bills from
+    # the last 6 months also get the spacing fixes; older ones are only looked at.
+    since = service.lines_allowed_from(clock.local_today(settings.timezone))
+
+    def recent(plan: _Planned) -> bool:
+        return plan.parsed is not None and plan.parsed.bill_date >= since
+
+    contents = {
+        p.row.file_name: repair_bill(p.content, tidy=recent(p)) or p.content for p in planned
+    }
     written: list[str] = []
     try:
         for plan, bill in zip(

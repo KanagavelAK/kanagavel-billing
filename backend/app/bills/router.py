@@ -13,12 +13,21 @@ from app.auth.deps import current_user
 from app.billing.states import state_name
 from app.bills import service
 from app.bills.models import CANCELLED, ISSUED, Bill
-from app.bills.schemas import BillIn, BillOut, BillStats, BillSummary, Numbering
+from app.bills.schemas import (
+    MAX_DESCRIPTION,
+    BillIn,
+    BillOut,
+    BillStats,
+    BillSummary,
+    Numbering,
+)
 from app.business.models import BusinessProfile
 from app.core import clock
 from app.core.config import Settings, get_settings
 from app.core.db import get_db
+from app.excel.layout import MAX_ITEMS
 from app.excel.preview import sheet_preview
+from app.excel.renderer import item_rows_needed
 from app.parties.models import Company
 from app.payments.service import paid_amount, payment_fields
 from app.storage.paths import fy_start_year
@@ -187,10 +196,33 @@ def list_bills(
     ]
 
 
+def _check_descriptions(body: BillIn, settings: Settings) -> None:
+    """Older bills keep one line per item; newer ones must fit the bill's item rows."""
+    descriptions = [item.description for item in body.items]
+    earliest = service.lines_allowed_from(local_today(settings))
+    if body.bill_date < earliest:
+        for text in descriptions:
+            if "\n" in text or len(text) > MAX_DESCRIPTION:
+                raise HTTPException(
+                    status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    f"Bills dated before {earliest:%d/%m/%Y} keep each item to one line of up to "
+                    f'{MAX_DESCRIPTION} characters: "{text.splitlines()[0][:40]}…"',
+                )
+        return
+    needed = item_rows_needed(descriptions)
+    if needed > MAX_ITEMS:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            f"The items need {needed} lines on the bill, but it has room for {MAX_ITEMS}. "
+            "Shorten a description or remove an item.",
+        )
+
+
 @router.post("", status_code=status.HTTP_201_CREATED)
 def create_bill(
     body: BillIn, db: Session = Depends(get_db), settings: Settings = Depends(get_settings)
 ) -> BillOut:
+    _check_descriptions(body, settings)
     business = _business(db)
     company = _company(db, body.company_id)
     now = clock.utcnow()
@@ -239,6 +271,7 @@ def update_bill(
             f"Bill {bill.number_text} belongs to the year {bill.fy} (April {bill.fy} to March "
             f"{bill.fy + 1}); choose a date in that period",
         )
+    _check_descriptions(body, settings)
     business = _business(db)
     company = _company(db, body.company_id)
     before = _snapshot(bill)

@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -7,7 +8,7 @@ from pathlib import Path
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.auth.deps import current_user
@@ -15,12 +16,14 @@ from app.auth.router import router as auth_router
 from app.backup.router import daily_backups
 from app.backup.router import router as backups_router
 from app.billing.states import STATES
+from app.bills.models import Bill
 from app.bills.router import router as bills_router
 from app.bills.sending import router as bill_sending_router
-from app.bills.service import sync_all_bills
+from app.bills.service import lines_allowed_from, sync_all_bills
 from app.business.router import router as business_router
+from app.core import clock
 from app.core.config import get_settings
-from app.core.db import get_db
+from app.core.db import get_db, get_engine
 from app.excel.repair import repair_saved_bills
 from app.importer.router import router as import_router
 from app.mail.router import router as email_settings_router
@@ -33,10 +36,23 @@ from app.purchases.router import router as purchases_router
 from app.reports.router import router as reports_router
 from app.setup.router import router as setup_router
 
+log = logging.getLogger(__name__)
 
-def _tidy_saved_bills(data_dir: Path) -> None:
+
+def _recent_bill_files(timezone: str) -> set[str]:
+    """Bills from the last 6 months: the only saved files that get the spacing fixes."""
+    try:
+        since = lines_allowed_from(clock.local_today(timezone))
+        with Session(get_engine()) as db:
+            return set(db.scalars(select(Bill.file_path).where(Bill.bill_date >= since)))
+    except Exception:  # noqa: BLE001 - no database yet: leave every file's layout alone
+        log.warning("Could not read the bills for the spacing fixes", exc_info=True)
+        return set()
+
+
+def _tidy_saved_bills(data_dir: Path, timezone: str) -> None:
     # Bills saved before the template fix still have a line through the address.
-    repair_saved_bills(data_dir)
+    repair_saved_bills(data_dir, _recent_bill_files(timezone))
     sync_all_bills(data_dir)
 
 
@@ -45,7 +61,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = app.dependency_overrides.get(get_settings, get_settings)()  # tests use a temp dir
     # This reads every saved bill: minutes on a slow disk just after Windows starts. It runs
     # alongside, so the app opens at once.
-    threading.Thread(target=_tidy_saved_bills, args=(settings.data_dir,), daemon=True).start()
+    threading.Thread(
+        target=_tidy_saved_bills, args=(settings.data_dir, settings.timezone), daemon=True
+    ).start()
     daily = asyncio.create_task(daily_backups(settings)) if settings.auto_backup else None
     yield
     if daily:

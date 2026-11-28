@@ -13,7 +13,10 @@ import { BillView } from "./BillSheet";
 import { ExcelPreviewDialog } from "./ExcelPreview";
 import { SignedCopyCard } from "./SignedCopyCard";
 
-const key = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
+/** A description of several lines becomes a one-line material name. */
+const oneLine = (text: string) => text.trim().replace(/\s+/g, " ");
+const key = (name: string) => oneLine(name).toLowerCase();
+const MAX_MATERIAL_NAME = 200;
 
 /** Item names on this bill that aren't in Settings → Materials yet, with a one-click add. */
 function NewMaterials({ bill }: { bill: Bill }) {
@@ -22,7 +25,12 @@ function NewMaterials({ bill }: { bill: Bill }) {
   const [added, setAdded] = useState<string[]>([]);
   if (!materials.data) return null;
   const known = new Set(materials.data.map((m) => key(m.name)));
-  const fresh = bill.items.filter((i) => !known.has(key(i.description)) && !added.includes(i.description));
+  const fresh = bill.items
+    .map((i) => ({ ...i, description: oneLine(i.description) }))
+    .filter(
+      (i) =>
+        i.description.length <= MAX_MATERIAL_NAME && !known.has(key(i.description)) && !added.includes(i.description),
+    );
   if (fresh.length === 0 && added.length === 0) return null;
   return (
     <Card

@@ -1,7 +1,9 @@
 """The generated bill must keep every format of the master template (and so of the original)."""
 
 import io
+import re
 import zipfile
+from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
 
@@ -9,10 +11,17 @@ import pytest
 from openpyxl import load_workbook
 from openpyxl.worksheet.worksheet import Worksheet
 
-from app.excel import layout
+from app.excel import fit, layout
 from app.excel.document import LineItem
 from app.excel.renderer import InvoiceRenderError, render_invoice
-from tests.sample_data import KA_COMPANY, ONE_SERVICE, TN_COMPANY, TWELVE_ITEMS, make_invoice
+from tests.sample_data import (
+    KA_COMPANY,
+    LONG_ADDRESS_COMPANY,
+    ONE_SERVICE,
+    TN_COMPANY,
+    TWELVE_ITEMS,
+    make_invoice,
+)
 
 PRINT_RANGE = "A1:P61"
 
@@ -52,6 +61,20 @@ def _without_wrap(style: tuple) -> tuple:
     return tuple(part.replace("wrapText=True", "wrapText=None") for part in style)
 
 
+_RESPACED = {*layout.CENTRED_CELLS, *layout.CENTRED_NUMBER_CELLS, *layout.SPACED_NUMBER_CELLS}
+_HEADING_CELLS = {f"{col}{row}" for col in "NOP" for row in (19, 20)}
+
+
+def _without_spacing(style: tuple) -> tuple:
+    """Alignment, indent and shrinking are set on purpose (repair._tidy_layout)."""
+    out = []
+    for part in style:
+        part = re.sub(r"horizontal=('\w+'|None)", "horizontal=?", part)
+        part = re.sub(r"indent=[\d.]+", "indent=?", part)
+        out.append(re.sub(r"shrinkToFit=(True|None)", "shrinkToFit=?", part))
+    return tuple(out)
+
+
 def assert_same_format(
     actual: Worksheet, expected: Worksheet, skip: set[str] = frozenset()
 ) -> None:
@@ -67,14 +90,18 @@ def assert_same_format(
             if cell.coordinate in layout.PARTY_NAME_CELLS:  # one line, shrunk to fit
                 got = _without_wrap(_without_shrink(got))
                 want = _without_wrap(_without_shrink(want))
+            if cell.coordinate in _RESPACED:  # centred, or kept off the line (repair.py)
+                got = _without_spacing(got)
+                want = _without_spacing(want)
+            if cell.coordinate in _HEADING_CELLS:
+                continue  # merged now: openpyxl reports merged cells' styles its own way
             assert got == want, f"style differs at {cell.coordinate}"
     for key, dim in expected.column_dimensions.items():
         assert actual.column_dimensions[key].width == dim.width, f"width of column {key}"
     for r in range(1, 62):
         assert actual.row_dimensions[r].height == expected.row_dimensions[r].height, f"row {r}"
-    assert sorted(map(str, actual.merged_cells.ranges)) == sorted(
-        map(str, expected.merged_cells.ranges)
-    )
+    merged, wanted = (set(map(str, ws.merged_cells.ranges)) for ws in (actual, expected))
+    assert wanted <= merged and merged - wanted <= set(layout.HEADING_MERGES)
     assert actual.print_area == expected.print_area
     for attr in ("paperSize", "scale", "orientation", "fitToWidth", "fitToHeight"):
         assert getattr(actual.page_setup, attr) == getattr(expected.page_setup, attr), attr
@@ -239,3 +266,122 @@ def test_five_digit_rate_shrinks_instead_of_hashes() -> None:
     ws = _sheet(render_invoice(make_invoice(TN_COMPANY, items)))
     assert ws["O22"].value == 25000 and ws["O22"].alignment.shrink_to_fit
     assert ws["O22"].number_format == "General"
+
+
+def test_nothing_is_pressed_against_a_line() -> None:
+    ws = _sheet(render_invoice(make_invoice(TN_COMPANY, TWELVE_ITEMS)))
+    for r in range(22, 34):  # S.No, HSN/SAC, Qty and unit
+        assert {ws[f"{col}{r}"].alignment.horizontal for col in "ALMN"} == {"center"}
+    for ref in layout.CENTRED_NUMBER_CELLS:  # rates and tax rates
+        assert ws[ref].alignment.horizontal == "center", ref
+    for ref in layout.SPACED_NUMBER_CELLS:  # amounts and totals
+        assert (ws[ref].alignment.horizontal, ws[ref].alignment.indent) == ("right", 1), ref
+    assert set(layout.HEADING_MERGES) <= set(map(str, ws.merged_cells.ranges))
+    assert ws[layout.SIGNATORY_CELL].value == "Authorised Signatory"
+
+
+# --- Addresses stay inside their box ---
+
+_ROOM = {"A": 476 - fit.SPARE_PX, "I": 555 - fit.SPARE_PX}  # columns A-H and I-P, in pixels
+
+
+def _address(ws: Worksheet, col: str) -> list[tuple[str, float]]:
+    rows = (*layout.ADDRESS_ROWS, layout.STATE_ROW)
+    return [(ws[f"{col}{r}"].value or "", ws[f"{col}{r}"].font.sz) for r in rows]
+
+
+def _words(lines) -> list[str]:
+    return " ".join(lines).replace(",", ", ").split()
+
+
+def _assert_inside(ws: Worksheet) -> None:
+    for col, room in _ROOM.items():
+        for text, size in _address(ws, col):
+            assert fit.text_px(text, size) <= room, (col, text)
+
+
+def test_short_address_is_printed_as_typed() -> None:
+    ws = _sheet(render_invoice(make_invoice(TN_COMPANY, ONE_SERVICE)))
+    for col in "AI":
+        assert _address(ws, col) == [
+            ("No 10, Test Road,", 14),
+            ("Guindy Industrial Estate,", 14),
+            ("Chennai-600032", 14),
+            ("Tamil Nadu", 14),
+        ]
+
+
+def test_long_address_line_carries_on_in_the_next_row() -> None:
+    """Like the old bills: the address already says the state, so it may use the state's row."""
+    ws = _sheet(render_invoice(make_invoice(LONG_ADDRESS_COMPANY, ONE_SERVICE)))
+    receiver = _address(ws, "A")
+    assert {size for _, size in receiver} == {14}  # same size as before, only wrapped
+    assert receiver[:2] == [(line, 14) for line in LONG_ADDRESS_COMPANY.address_lines[:2]]
+    assert receiver[2][0] == "STATE: SAMPLEPURAM DIST (TN), STATE"
+    assert receiver[3][0] == "CODE:TAMILNADU:600123"
+    # The consignee's box is wider, but it breaks the lines the same way: the two match.
+    assert _address(ws, "I") == receiver
+    _assert_inside(ws)
+
+
+def test_long_address_without_the_state_keeps_the_state_row() -> None:
+    party = replace(
+        LONG_ADDRESS_COMPANY,
+        address_lines=(
+            "F-9,DEMO INDUSTRIAL PARK, NORTHFIELD VILLAGE,",
+            "LAKEVIEW POST,",
+            "SAMPLEPURAM DISTRICT, NEAR THE OLD BUS STAND, PIN 600123",
+        ),
+    )
+    ws = _sheet(render_invoice(make_invoice(party, ONE_SERVICE)))
+    for col in "AI":
+        lines = _address(ws, col)
+        assert lines[3] == ("Tamil Nadu", lines[3][1])
+        assert _words(text for text, _ in lines[:3]) == _words(party.address_lines)
+        assert len({size for _, size in lines}) == 1  # both boxes, all rows: one size
+    assert _address(ws, "I") == _address(ws, "A")
+    # Four rows' worth of wrapped lines: they run on into each other to fit three, full size.
+    assert _address(ws, "A")[0] == ("F-9,DEMO INDUSTRIAL PARK, NORTHFIELD VILLAGE,", 14)
+    assert _address(ws, "A")[1][0].startswith("LAKEVIEW POST, SAMPLEPURAM")
+    _assert_inside(ws)
+
+
+def test_very_long_address_gets_smaller_but_stays_inside() -> None:
+    party = replace(
+        LONG_ADDRESS_COMPANY,
+        address_lines=(
+            "PLOT NO 123/4B, THIRD MAIN ROAD, SECOND CROSS STREET, SAMPLE NAGAR EXTENSION,",
+            "NEAR OLD WATER TANK, DEMO INDUSTRIAL ESTATE PHASE TWO, NORTHFIELD VILLAGE,",
+            "STATE: SAMPLEPURAM DIST (TN), STATE CODE:TAMILNADU:600123",
+        ),
+    )
+    ws = _sheet(render_invoice(make_invoice(party, ONE_SERVICE)))
+    for col in "AI":
+        assert _words(text for text, _ in _address(ws, col)) == _words(party.address_lines)
+        assert {size for _, size in _address(ws, col)} == {13}
+    assert _address(ws, "I") == _address(ws, "A")
+    _assert_inside(ws)
+
+
+def test_column_widths_match_the_boxes(template: Worksheet) -> None:
+    widths = {c: template.column_dimensions[c].width for c in "ABCDEFGHIJKLMNOP"}
+    assert sum(fit.column_px(widths[c]) for c in "ABCDEFGH") == _ROOM["A"] + fit.SPARE_PX
+    assert sum(fit.column_px(widths[c]) for c in "IJKLMNOP") == _ROOM["I"] + fit.SPARE_PX
+
+
+def test_wrap_breaks_after_spaces_and_commas() -> None:
+    room = fit.text_px("F-9,DEMO INDUSTRIAL", 14)
+    assert fit.wrap("F-9,DEMO INDUSTRIAL PARK,NORTHFIELD", 14, room) == [
+        "F-9,DEMO INDUSTRIAL",
+        "PARK,NORTHFIELD",
+    ]
+    assert fit.wrap("ABCDEFGHIJKLMNOP", 14, fit.text_px("ABCDEFG", 14)) == [
+        "ABCDEFG",
+        "HIJKLMN",
+        "OP",
+    ]  # one word longer than the box is cut where it must be
+
+
+def test_lines_that_fit_are_kept_exactly() -> None:
+    lines = ["No 10,", "", "Chennai-600032"]  # an empty middle line stays empty
+    assert fit.fit_lines(lines, 3, 400, (14, 12)) == (14, lines)

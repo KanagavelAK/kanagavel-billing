@@ -5,7 +5,7 @@ import zipfile
 from pathlib import Path
 
 from openpyxl import load_workbook
-from openpyxl.styles import Border, Side
+from openpyxl.styles import Alignment, Border, Side
 
 from app.excel import layout
 from app.excel.preview import sheet_preview
@@ -14,6 +14,7 @@ from app.excel.repair import repair_bill, repair_saved_bills
 from tests.sample_data import ONE_SERVICE, TN_COMPANY, make_invoice
 
 MEDIUM = Side(style="medium")
+HEADING_CELLS = {f"{col}{row}" for col in "NOP" for row in (19, 20)}
 
 
 def _with_left_border(cells: list[str]) -> bytes:
@@ -43,7 +44,10 @@ def test_stray_line_removed_and_rest_kept() -> None:
             if cell.coordinate in ("B14", "J14"):
                 continue
             other = after[cell.coordinate]
-            assert other.value == cell.value, cell.coordinate
+            if cell.coordinate != layout.SIGNATORY_CELL:  # loses the spaces before it
+                assert other.value == cell.value, cell.coordinate
+            if cell.coordinate in HEADING_CELLS:
+                continue  # merged now: openpyxl reports merged cells' styles its own way
             assert repr(other.border) == repr(cell.border), cell.coordinate
             assert repr(other.font) == repr(cell.font), cell.coordinate
     assert repair_bill(fixed) is None  # already clean
@@ -93,6 +97,32 @@ def test_saved_bills_repaired_in_place(tmp_path: Path) -> None:
     assert _left(bill.read_bytes(), "B14") is None
     assert _left(signed.read_bytes(), "B14") == "medium"  # only bill files are touched
     assert repair_saved_bills(tmp_path) == 0
+
+
+def test_only_recent_bills_get_the_spacing_fixes(tmp_path: Path) -> None:
+    """Bills older than 6 months are only looked at: their files keep their layout."""
+    folder = tmp_path / "2025" / "Bills" / "Sample Traders"
+    folder.mkdir(parents=True)
+    old_bill = render_invoice(make_invoice(TN_COMPANY, ONE_SERVICE))
+    untidy = _untidy(old_bill)
+    for name in ("001-Sample Traders-001.xlsx", "002-Sample Traders-002.xlsx"):
+        (folder / name).write_bytes(untidy)
+
+    assert (
+        repair_saved_bills(tmp_path, {"2025/Bills/Sample Traders/002-Sample Traders-002.xlsx"}) == 1
+    )
+    assert (folder / "001-Sample Traders-001.xlsx").read_bytes() == untidy
+    recent = load_workbook(folder / "002-Sample Traders-002.xlsx")[layout.SHEET]
+    assert recent["A22"].alignment.horizontal == "center"
+
+
+def _untidy(content: bytes) -> bytes:
+    """The bill as saved before the spacing fixes: S.No against the line."""
+    wb = load_workbook(io.BytesIO(content))
+    wb[layout.SHEET]["A22"].alignment = Alignment()
+    out = io.BytesIO()
+    wb.save(out)
+    return out.getvalue()
 
 
 TEXT_BOX = (

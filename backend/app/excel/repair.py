@@ -8,10 +8,15 @@
    becomes a picture of itself, in the same place and size.
 4. The "For <business>" line has hundreds of spaces typed after it. Excel ignores them on
    wrapped text; Gmail's viewer centres them too, which pushes the words out of the cell.
+5. Text pressed against lines: S.No, HSN/SAC, Qty and unit are centred; rates, amounts and
+   totals keep a step of space from the line on their right. "unit", "Rate" and "AMOUNT"
+   are centred over both heading rows like the other headings, "Authorised Signatory" loses
+   the spaces typed before it, and the signature is centred over it.
 
-The master template no longer has these, but bills saved earlier, and old bills typed by
-hand, do. The fix edits only those parts inside the .xlsx's XML. Everything else (print
-setup, other values) stays byte for byte as it was.
+The master template no longer has 1-4; 5 is applied to new bills as they are made. Bills
+saved earlier, and old bills typed by hand, get the same. The fix edits only those parts
+inside the .xlsx's XML. Everything else (print setup, other values) stays byte for byte as
+it was.
 """
 
 import io
@@ -20,8 +25,10 @@ import re
 import zipfile
 from pathlib import Path
 
+from openpyxl.utils import range_boundaries
+
 from app.excel import layout
-from app.excel.logo import add_signature, shape_to_picture
+from app.excel.logo import add_signature, centre_signature, shape_to_picture
 
 log = logging.getLogger(__name__)
 
@@ -37,6 +44,7 @@ class _Workbook:
         with zipfile.ZipFile(io.BytesIO(content)) as z:
             self.infos = z.infolist()
             self.parts = {info.filename: z.read(info.filename) for info in self.infos}
+        self.added_styles: dict[str, int] = {}  # cells given the same new style share it
         self.sheet_path = self._sheet_path()
         self.sheet = self.parts[self.sheet_path].decode("utf-8")
         self.styles = self.parts["xl/styles.xml"].decode("utf-8")
@@ -152,7 +160,9 @@ def _one_line(wb: _Workbook, ref: str) -> bool:
 
 def _restyle(wb: _Workbook, ref: str, new_xf: str) -> None:
     """Give the cell a new style (a copy of its own with the change); others keep theirs."""
-    style = _append(wb, "cellXfs", "xf", new_xf)
+    style = wb.added_styles.get(new_xf)
+    if style is None:
+        style = wb.added_styles[new_xf] = _append(wb, "cellXfs", "xf", new_xf)
     tag = _cell_tag(wb.sheet, ref)
     old = tag.group(0)
     if re.search(r'\bs="\d+"', old):
@@ -223,13 +233,142 @@ def _trim_spaces(wb: _Workbook) -> bool:
     return trimmed
 
 
+_ALIGNMENT = r"<alignment\b[^>]*?(?:/>|>\s*</alignment>)"
+
+
+_CENTRED = {"horizontal": "center"}
+_CENTRED_NUMBER = {"horizontal": "center", "shrinkToFit": "1"}
+# A step of space from the line, and smaller text rather than "####" when that leaves too
+# little room (Excel won't shrink wrapped text).
+_SPACED = {"horizontal": "right", "indent": "1", "shrinkToFit": "1"}
+
+
+def _align(wb: _Workbook, ref: str, want: dict[str, str], drop: tuple[str, ...] = ()) -> bool:
+    """Set a cell's alignment settings (``drop`` the others). False when it already has them."""
+    if not _cell_tag(wb.sheet, ref):
+        return False
+    xf = _xf(wb, _style_index(wb.sheet, ref))
+    found = re.search(_ALIGNMENT, xf)
+    attrs = dict(re.findall(r'(\w+)="([^"]*)"', found.group(0))) if found else {}
+    if all(attrs.get(k) == v for k, v in want.items()) and not any(k in attrs for k in drop):
+        return False
+    for key in drop:
+        attrs.pop(key, None)
+    attrs.update(want)
+    new = "<alignment " + " ".join(f'{k}="{v}"' for k, v in attrs.items()) + "/>"
+    if found:
+        new_xf = xf[: found.start()] + new + xf[found.end() :]
+    elif xf.endswith("/>"):
+        new_xf = xf[:-2].rstrip() + ">" + new + "</xf>"
+    else:
+        opening = re.match(r"<xf\b[^>]*>", xf).end()
+        new_xf = xf[:opening] + new + xf[opening:]
+    if "applyAlignment=" not in new_xf:
+        new_xf = re.sub(r"<xf\b", '<xf applyAlignment="1"', new_xf, count=1)
+    _restyle(wb, ref, new_xf)
+    return True
+
+
+def _merge(wb: _Workbook, ref: str) -> bool:
+    """Merge a range, unless it (or a cell of it) is merged already or the sheet has no merges."""
+    section = _section(wb.sheet, "mergeCells")
+    if not section or not all(_cell_tag(wb.sheet, cell) for cell in ref.split(":")):
+        return False
+    c0, r0, c1, r1 = range_boundaries(ref)
+    for existing in re.findall(r'<mergeCell\b[^>]*\bref="([^"]+)"', section.group(2)):
+        e0, f0, e1, f1 = range_boundaries(existing)
+        if e0 <= c1 and c0 <= e1 and f0 <= r1 and r0 <= f1:
+            return False
+    count = len(re.findall(r"<mergeCell\b", section.group(2))) + 1
+    opening = re.sub(r'\bcount="\d+"', f'count="{count}"', section.group(1))
+    wb.sheet = (
+        wb.sheet[: section.start()]
+        + opening
+        + section.group(2)
+        + f'<mergeCell ref="{ref}"/>'
+        + section.group(3)
+        + wb.sheet[section.end() :]
+    )
+    return True
+
+
+def _without_leading_spaces(item: str) -> str | None:
+    text = re.search(r"<t\b[^>]*>([^<]*)</t>", item)
+    if not text or not text.group(1).strip() or text.group(1) == text.group(1).lstrip(" "):
+        return None
+    return item[: text.start(1)] + text.group(1).lstrip(" ") + item[text.end(1) :]
+
+
+def _strip_leading_spaces(wb: _Workbook, ref: str) -> bool:
+    """Spaces typed before a centred label push it off the middle."""
+    cell = re.search(rf'<c\b([^>]*\br="{ref}"[^>]*?)(?<!/)>(.*?)</c>', wb.sheet, re.S)
+    if not cell:
+        return False
+    if 't="inlineStr"' in cell.group(1):
+        kept = _without_leading_spaces(cell.group(2))
+        if kept is None:
+            return False
+        wb.sheet = wb.sheet[: cell.start(2)] + kept + wb.sheet[cell.end(2) :]
+        return True
+    index = re.search(r"<v>(\d+)</v>", cell.group(2))
+    if 't="s"' not in cell.group(1) or not index or _SHARED not in wb.parts:
+        return False
+    shared = wb.parts[_SHARED].decode("utf-8")
+    items = list(re.finditer(_element("si"), shared, re.S))
+    item = items[int(index.group(1))]
+    kept = _without_leading_spaces(item.group(0))
+    if kept is None:
+        return False
+    uses = re.findall(rf'<c\b[^>]*\bt="s"[^>]*>\s*<v>{index.group(1)}</v>', wb.sheet)
+    if len(uses) == 1:
+        shared = shared[: item.start()] + kept + shared[item.end() :]
+        wb.parts[_SHARED] = shared.encode("utf-8")
+    else:  # the same text is used elsewhere too: this cell gets its own copy
+        inline = re.sub(r"</?si\b[^>]*>", "", kept)
+        attrs = cell.group(1).replace('t="s"', 't="inlineStr"')
+        new = f"<c{attrs}><is>{inline}</is></c>"
+        wb.sheet = wb.sheet[: cell.start()] + new + wb.sheet[cell.end() :]
+    return True
+
+
+def _tidy_layout(wb: _Workbook) -> bool:
+    """Spacing fixes that apply to every bill, old or new. True when something changed."""
+    changed = False
+    for ref in layout.CENTRED_CELLS:
+        changed |= _align(wb, ref, _CENTRED, drop=("indent",))
+    for ref in layout.CENTRED_NUMBER_CELLS:
+        changed |= _align(wb, ref, _CENTRED_NUMBER, drop=("indent", "wrapText"))
+    for ref in layout.SPACED_NUMBER_CELLS:
+        changed |= _align(wb, ref, _SPACED, drop=("wrapText",))
+    for ref in layout.HEADING_MERGES:
+        changed |= _merge(wb, ref)
+    changed |= _strip_leading_spaces(wb, layout.SIGNATORY_CELL)
+    wb.parts[wb.sheet_path] = wb.sheet.encode("utf-8")
+    changed |= centre_signature(wb.parts, wb.sheet_path)
+    wb.sheet = wb.parts[wb.sheet_path].decode("utf-8")
+    return changed
+
+
+def tidy_layout(content: bytes) -> bytes:
+    """A newly made bill with the spacing fixes (the same as saved bills get)."""
+    try:
+        wb = _Workbook(content)
+        return wb.save() if _tidy_layout(wb) else content
+    except (KeyError, IndexError, AttributeError, ValueError, zipfile.BadZipFile):
+        return content
+
+
 def _neighbours(ref: str) -> tuple[str, str]:
     col, row = re.match(r"([A-Z]+)(\d+)", ref).groups()
     return f"{col}{int(row) - 1}", f"{col}{int(row) + 1}"
 
 
-def repair_bill(content: bytes) -> bytes | None:
-    """The fixed file, or None when there is nothing to fix (or it isn't a normal bill)."""
+def repair_bill(content: bytes, tidy: bool = True) -> bytes | None:
+    """The fixed file, or None when there is nothing to fix (or it isn't a normal bill).
+
+    ``tidy=False`` leaves out the spacing fixes (5.): bills older than 6 months are only looked
+    at, so their files keep their layout (their PDFs still get the fixes, see ``for_pdf``).
+    """
     try:
         wb = _Workbook(content)
         fixed = False
@@ -246,6 +385,8 @@ def repair_bill(content: bytes) -> bytes | None:
         if shape_to_picture(wb.parts, layout.LOGO_PICTURE.read_bytes()):
             fixed = True
         if _trim_spaces(wb):
+            fixed = True
+        if tidy and _tidy_layout(wb):
             fixed = True
         return wb.save() if fixed else None
     except (KeyError, IndexError, AttributeError, ValueError, zipfile.BadZipFile):
@@ -268,9 +409,9 @@ def _hide_other_sheets(wb: _Workbook) -> None:
 def for_pdf(content: bytes, signature: bytes | None) -> bytes:
     """A bill as it should look in its PDF; the saved file itself stays as it is.
 
-    Keeps only the bill's own sheet, takes away the line through "DATE:" and adds the signature,
-    which bills saved before the signature don't have. If the file isn't a normal bill, it is
-    used as it is.
+    Keeps only the bill's own sheet, takes away the line through "DATE:", applies the spacing
+    fixes and adds the signature, which bills saved before the signature don't have. If the
+    file isn't a normal bill, it is used as it is.
     """
     try:
         wb = _Workbook(content)
@@ -278,6 +419,7 @@ def for_pdf(content: bytes, signature: bytes | None) -> bytes:
         cell = layout.DATE_LINE_CELL
         if _cell_tag(wb.sheet, cell) and _has_side(wb, cell, "right"):
             _remove_side(wb, cell, "right")
+        _tidy_layout(wb)  # in case the saved file couldn't be fixed yet (open in Excel)
         if signature:
             wb.parts[wb.sheet_path] = wb.sheet.encode("utf-8")
             add_signature(wb.parts, wb.sheet_path, signature)
@@ -287,13 +429,18 @@ def for_pdf(content: bytes, signature: bytes | None) -> bytes:
         return content
 
 
-def repair_saved_bills(data_dir: Path) -> int:
-    """Fix every bill already saved under <data_dir>/<year>/Bills/. Returns how many."""
+def repair_saved_bills(data_dir: Path, recent: set[str] | None = None) -> int:
+    """Fix every bill already saved under <data_dir>/<year>/Bills/. Returns how many.
+
+    The spacing fixes go only into the ``recent`` bills (paths relative to ``data_dir``, as the
+    bills table keeps them); None gives them to every bill.
+    """
     count = 0
     for path in sorted(data_dir.glob("*/Bills/*/*.xlsx")):
         try:
             read_at = path.stat().st_mtime_ns
-            fixed = repair_bill(path.read_bytes())
+            tidy = recent is None or path.relative_to(data_dir).as_posix() in recent
+            fixed = repair_bill(path.read_bytes(), tidy=tidy)
             if fixed is None:
                 continue
             if path.stat().st_mtime_ns != read_at:

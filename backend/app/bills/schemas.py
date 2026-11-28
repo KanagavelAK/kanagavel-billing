@@ -9,14 +9,24 @@ from app.excel.layout import MAX_ITEMS
 
 Money = Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=2)]
 
-# Longer descriptions would run past the SAC column on the printed bill (old bills fit ~75).
+# Bills older than LINES_MONTHS keep each description to one line of this many characters, as
+# before. Newer ones may have several lines (Shift+Enter), as long as the bill has the rows.
 MAX_DESCRIPTION = 80
+MAX_DESCRIPTION_TEXT = 1000
+LINES_MONTHS = 6
+
+
+def _lines(text: str) -> str:
+    """Each line without spaces around it, and no empty lines."""
+    return "\n".join(line.strip() for line in text.splitlines() if line.strip())
 
 
 class BillItemIn(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
-    description: str = Field(min_length=1, max_length=MAX_DESCRIPTION)
+    description: Annotated[
+        str, Field(min_length=1, max_length=MAX_DESCRIPTION_TEXT), AfterValidator(_lines)
+    ]
     hsn_sac: Annotated[str, AfterValidator(check_code)] = ""
     qty: Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=3)] | None = None
     unit: str = Field(default="", max_length=10)

@@ -1,4 +1,4 @@
-import { useId, useState, type ComponentProps } from "react";
+import { useId, useState, type KeyboardEvent } from "react";
 
 import type { Material } from "../materials/api";
 
@@ -22,19 +22,26 @@ export function suggest(materials: Material[], text: string): Material[] {
 /**
  * Text box that shows matching material names while typing.
  * ↑/↓ choose, Enter or Tab take the highlighted name, Esc closes the list.
+ * With ``multiline``, Shift+Enter starts a new line in the box (Enter still moves on).
  */
 export function MaterialInput({
   value,
   onChange,
   onPick,
   materials,
+  multiline = false,
   className = "",
   ...props
-}: Omit<ComponentProps<"input">, "value" | "onChange"> & {
+}: {
   value: string;
   onChange: (value: string) => void;
   onPick: (material: Material) => void;
   materials: Material[];
+  multiline?: boolean;
+  className?: string;
+  placeholder?: string;
+  title?: string;
+  "aria-label"?: string;
 }) {
   const listId = useId();
   const [open, setOpen] = useState(false);
@@ -47,42 +54,51 @@ export function MaterialInput({
     setOpen(false);
   };
 
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    if (!shown) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setActive((a) => (a + 1) % options.length);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setActive((a) => (a - 1 + options.length) % options.length);
+    } else if (e.key === "Enter" && e.shiftKey) {
+      setOpen(false); // a new line, not a name from the list
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      pick(options[active]);
+    } else if (e.key === "Tab") {
+      pick(options[active]); // and let Tab move on to the next cell
+    } else if (e.key === "Escape") {
+      setOpen(false);
+    }
+  };
+  const box = {
+    ...props,
+    value,
+    role: "combobox",
+    "aria-autocomplete": "list",
+    "aria-expanded": shown,
+    "aria-controls": listId,
+    "aria-activedescendant": shown ? `${listId}-${active}` : undefined,
+    autoComplete: "off",
+    onChange: (e: { target: { value: string } }) => {
+      onChange(e.target.value);
+      setOpen(true);
+      setActive(0);
+    },
+    onBlur: () => setOpen(false),
+    onKeyDown,
+  } as const;
+
   return (
     <div className="relative">
-      <input
-        {...props}
-        value={value}
-        role="combobox"
-        aria-autocomplete="list"
-        aria-expanded={shown}
-        aria-controls={listId}
-        aria-activedescendant={shown ? `${listId}-${active}` : undefined}
-        autoComplete="off"
-        className={className}
-        onChange={(e) => {
-          onChange(e.target.value);
-          setOpen(true);
-          setActive(0);
-        }}
-        onBlur={() => setOpen(false)}
-        onKeyDown={(e) => {
-          if (!shown) return;
-          if (e.key === "ArrowDown") {
-            e.preventDefault();
-            setActive((a) => (a + 1) % options.length);
-          } else if (e.key === "ArrowUp") {
-            e.preventDefault();
-            setActive((a) => (a - 1 + options.length) % options.length);
-          } else if (e.key === "Enter") {
-            e.preventDefault();
-            pick(options[active]);
-          } else if (e.key === "Tab") {
-            pick(options[active]); // and let Tab move on to the next cell
-          } else if (e.key === "Escape") {
-            setOpen(false);
-          }
-        }}
-      />
+      {multiline ? (
+        // Grows with its lines; Enter moves on (see enterMovesToNext), Shift+Enter adds a line.
+        <textarea {...box} rows={1} data-enter-moves="" className={`${className} resize-none [field-sizing:content]`} />
+      ) : (
+        <input {...box} className={className} />
+      )}
       {shown && (
         <ul
           id={listId}

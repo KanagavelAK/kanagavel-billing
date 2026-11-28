@@ -23,6 +23,7 @@ from openpyxl.utils import get_column_letter, range_boundaries
 from openpyxl.worksheet.worksheet import Worksheet
 
 from app.excel import layout
+from app.excel.fit import column_px
 
 MAX_ROWS = 120
 MAX_COLS = 30
@@ -76,20 +77,6 @@ def _color(color: Color | None) -> str | None:
     except (TypeError, ValueError):
         return None
     return "#" + _tint(value.upper(), float(color.tint or 0))
-
-
-MAX_DIGIT_PX = 7  # widest digit of Calibri 11 at 100% zoom
-
-
-def _col_px(width: float) -> int:
-    """Stored Excel column width to screen pixels, as Excel itself converts it.
-
-    The stored width already includes the cell padding (Excel shows 9.140625 as "8.43,
-    64 pixels"), so no padding is added here.
-    """
-    if width <= 0:
-        return 0
-    return int((256 * width + int(128 / MAX_DIGIT_PX)) / 256 * MAX_DIGIT_PX)
 
 
 def _row_px(points: float) -> int:
@@ -291,7 +278,7 @@ def _column_widths(ws: Worksheet, first: int, last: int) -> list[int]:
                 widths[col] = 0
             elif dim.customWidth or dim.width:
                 widths[col] = float(dim.width or default)
-    return [_col_px(widths[c]) for c in range(first, last + 1)]
+    return [column_px(widths[c]) for c in range(first, last + 1)]
 
 
 def _row_heights(ws: Worksheet, first: int, last: int) -> list[int]:

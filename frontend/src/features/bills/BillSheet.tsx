@@ -27,6 +27,7 @@ import {
   rupees,
   todayIso,
 } from "./calc";
+import { descriptionRows, ITEM_ROWS, linesAllowedFrom } from "./itemLines";
 import { MaterialInput } from "./MaterialInput";
 
 export const MAX_ITEMS = 12;
@@ -62,10 +63,14 @@ function rowsFromBill(bill?: Bill): Row[] {
 
 const isFilled = (row: Row) => Object.values(row).some((v) => v.trim() !== "");
 
-function rowErrors(row: Row): RowErrors {
+/** ``oneLineBefore``: the bill is older than this date, so each item keeps to one line. */
+function rowErrors(row: Row, oneLineBefore: string | null): RowErrors {
   const errors: RowErrors = {};
-  if (!row.description.trim()) errors.description = "Enter the description";
-  else if (row.description.trim().length > MAX_DESCRIPTION)
+  const text = row.description.trim();
+  if (!text) errors.description = "Enter the description";
+  else if (oneLineBefore && /\n/.test(text))
+    errors.description = `Bills dated before ${displayDate(oneLineBefore)} keep each item to one line`;
+  else if (oneLineBefore && text.length > MAX_DESCRIPTION)
     errors.description = `Keep it to ${MAX_DESCRIPTION} characters so it fits on the bill`;
   if (row.hsn_sac.trim() && !/^[0-9]{4}$/.test(row.hsn_sac.trim()))
     errors.hsn_sac = "The HSN/SAC code must be 4 digits, or left empty";
@@ -234,9 +239,13 @@ export function BillEditor({
   const intraState = company ? company.state_code === business.gstin.slice(0, 2) : null;
   const rateHundredths = parseRateHundredths(gstRate);
 
+  // Bills from the last 6 months (and new ones) may have items of several lines.
+  const linesFrom = linesAllowedFrom(todayIso());
+  const multiline = !billDate || billDate >= linesFrom;
   const filled = rows.map(isFilled);
   const amounts = rows.map((r) => lineAmount(r.qty, r.rate, r.amount));
-  const errors = rows.map((r, i) => (filled[i] ? rowErrors(r) : {}));
+  const errors = rows.map((r, i) => (filled[i] ? rowErrors(r, multiline ? null : linesFrom) : {}));
+  const linesUsed = rows.reduce((sum, r, i) => sum + (filled[i] ? descriptionRows(r.description) : 0), 0);
   const allAmountsKnown = rows.every((_, i) => !filled[i] || amounts[i].paise !== null);
   const subtotal = allAmountsKnown
     ? rows.reduce((sum, _, i) => sum + (filled[i] ? (amounts[i].paise ?? 0) : 0), 0)
@@ -253,6 +262,9 @@ export function BillEditor({
     !billDate && "Choose the date.",
     rateHundredths === null && "Enter a GST rate between 0 and 100.",
     !filled.some(Boolean) && "Add at least one item.",
+    multiline &&
+      linesUsed > ITEM_ROWS &&
+      `The items need ${linesUsed} lines on the bill, but it has room for ${ITEM_ROWS}. Shorten a description or remove an item.`,
     errors.some((e) => Object.keys(e).length) && "Some item cells need fixing (marked in red).",
   ].filter(Boolean) as string[];
 
@@ -404,6 +416,7 @@ export function BillEditor({
                         aria-label={`Item ${i + 1} description`}
                         value={row.description}
                         materials={materials}
+                        multiline={multiline}
                         onChange={(description) => update(i, { description })}
                         onPick={(m) =>
                           update(i, {
@@ -494,10 +507,23 @@ export function BillEditor({
         </div>
       </div>
 
-      <p className="text-sm text-slate-600">
-        Up to {MAX_ITEMS} items. Fill <strong>Qty</strong> and <strong>Rate</strong> to calculate the
-        amount, or type the <strong>Amount</strong> directly.
-      </p>
+      <div className="space-y-1 text-sm text-slate-600">
+        <p>
+          Up to {MAX_ITEMS} items. Fill <strong>Qty</strong> and <strong>Rate</strong> to calculate the
+          amount, or type the <strong>Amount</strong> directly.
+        </p>
+        {multiline ? (
+          <p>
+            Press <strong>Shift + Enter</strong> in a description to add a line under the same item. Long
+            descriptions carry on in the next line by themselves.{" "}
+            <span className={linesUsed > ITEM_ROWS ? "font-bold text-red-700" : "font-semibold text-slate-800"}>
+              Lines used: {linesUsed} of {ITEM_ROWS}
+            </span>
+          </p>
+        ) : (
+          <p>Bills dated before {displayDate(linesFrom)} keep each item to one line.</p>
+        )}
+      </div>
 
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" loading={pending}>
@@ -545,7 +571,7 @@ export function BillView({ bill, business }: { bill: Bill; business: BusinessPro
             {bill.items.map((item) => (
               <tr key={item.line_no}>
                 <td className={`${CELL} px-1 py-1.5 text-center`}>{item.line_no}</td>
-                <td className={`${CELL} px-2 py-1.5 font-semibold`}>{item.description}</td>
+                <td className={`${CELL} px-2 py-1.5 font-semibold whitespace-pre-line`}>{item.description}</td>
                 <td className={`${CELL} px-2 py-1.5`}>{item.hsn_sac}</td>
                 <td className={`${CELL} px-2 py-1.5 text-right`}>{trimNumber(item.qty)}</td>
                 <td className={`${CELL} px-2 py-1.5`}>{item.unit}</td>
